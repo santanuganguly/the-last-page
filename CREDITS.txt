@@ -18,7 +18,7 @@ https://polyhaven.com/a/forest_ground_04
 Three.js r160 and its GLTFExporter are MIT licensed. See LICENSE.txt. Barlow Condensed and Caveat use the SIL Open Font License. See the included font notices.
 
 Source build
-Run python -m http.server 3000 from the game directory, then open http://localhost:3000 or http://localhost:3000/cast.html. The standalone HTML downloads contain embedded assets and require no server. Play on a device with WebGL 2. Progress is stored locally. Version 8 uses its own save slot, lastPageV8. Voices can be switched off in Settings.
+Run python -m http.server 3000 from the game directory, then open http://localhost:3000 or http://localhost:3000/cast.html. The standalone HTML downloads contain embedded assets and require no server. Play on a device with WebGL 2. Progress is stored locally. Version 11 uses its own save slot, lastPageV11. Voices can be switched off in Settings.
 
 Controls
 WASD or arrows to walk, Shift to run, move the mouse or drag on touchscreens to look, R to centre, E to interact, F for light, N for the notebook and Esc to pause. Select choices with the mouse or touch. Rest by standing still. Make six packing choices, then confirm. The silent minute at Meghma is intentional. Select three notebook memories in your preferred order at sunrise. Turning back takes priority if the final voicemail was also left unheard.
@@ -60,7 +60,7 @@ Both licensed under Creative Commons Attribution 4.0
 https://creativecommons.org/licenses/by/4.0/
 Retrieved through the Objaverse archive at https://huggingface.co/datasets/allenai/objaverse
 Adapted for the game with embedded mesh and texture data, axis and scale changes, material adjustments and procedural movement. The donkey carries added pack gear.
-Barking deer and blood pheasant are original procedural models.
+Meadow · Stag and hikers and blood pheasant are original procedural models.
 
 Version 8 / Whiteout at Tonglu
 Animated Dog, Shiba Inu by quander
@@ -70,3 +70,12 @@ Obtained from https://huggingface.co/datasets/allenai/objaverse
 Adapted at runtime with coat tint, lighting, scale, look direction and proximity-triggered animation transitions.
 GLTFLoader from Three.js r160, MIT license in LICENSE.txt.
 Trail film reads locally selected frames. No third-party footage is bundled.
+
+deer_full body by zcxsad1 (Sketchfab), Creative Commons Attribution
+https://sketchfab.com/3d-models/none-2205809f7e61444db62640b2d02c89f3
+https://creativecommons.org/licenses/by/4.0/
+GLB via AllenAI Objaverse. Scaled, positioned and animated at runtime.
+
+Version 11 / Trail conversations
+Arjun, Mira, Tara and Dev use 13 new Kokoro speech clips and timed facial animation.
+Press Y to wave. Press E near a tourist, then choose 1, 2 or 3 after the greeting.

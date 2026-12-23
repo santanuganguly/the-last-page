@@ -221,6 +221,7 @@ function startQuietScene(e){
 }
 let autoNext=null,autoDelay=0
 function show(m){
+ if(typeof party!=="undefined")for(const p of party||[])if(p?.stick10)p.stick10.visible=false
  resetBreaks()
  restBuilder()
  if(expedition?.shower){expedition.shower.stop();expedition.shower.disconnect()}
@@ -292,7 +293,7 @@ function home(){
  btn('actions',icon('on')+'Scene select',()=>{
   openBox('Scene select','Try a scene without changing your saved story.')
   btn('box','Meet the cast',()=>previewCast())
-  for(const [label,task] of [['Village life','shops'],['Blood pheasant','tea'],['Barking deer','wheel'],['Red panda','panda'],['Tonglu · Snowstorm','tonglu'],['Jaubari valley','jaubari'],['Pitch the tent','tent'],['Gather wood at night','wood'],['Tea break','cup'],['The fall','fall'],['Bandage Meera','wrap'],['Light the hearth','fire']]){
+  for(const [label,task] of [['Village life','shops'],['Blood pheasant','tea'],['Meadow · Stag and hikers','wheel'],['Red panda','panda'],['Tonglu · Snowstorm','tonglu'],['Jaubari valley','jaubari'],['Pitch the tent','tent'],['Gather wood at night','wood'],['Tea break','cup'],['The fall','fall'],['Bandage Meera','wrap'],['Light the hearth','fire']]){
    btn('box',label,()=>{
     audio();game=initial();previewing=true;game.sample=true
     const hiking=['tea','wheel','panda','tent','wood','tonglu','jaubari','shops'].includes(task)
@@ -430,11 +431,11 @@ function drawSheet(){
 }
 function message(text){$('notice').hidden=false;$('notice').textContent=text;messageUntil=clock+2.8}
 function prepare(theme){
- if(themeBuilt!==theme||!scene||theme===6){
-  themeBuilt=theme;buildTrail(theme,62)
+ if(lastGreen!==greenTrail()||themeBuilt!==theme||!scene||theme===6){
+  lastGreen=greenTrail();themeBuilt=theme;buildTrail(theme,62)
  }else at=theme
  $('world').hidden=$('vista').hidden=false;pitch=yaw=0
- weather=theme===6?0:theme===14?.12:theme===15?.52:theme===11?.78:theme===17?.06:.024
+ weather=greenTrail()?0:theme===6?0:theme===14?.12:theme===15?.52:theme===11?.78:theme===17?.06:.024
  if(!ren){$('world').hidden=true;openBox('3D unavailable','This version requires WebGL 2. Enable hardware acceleration or use another browser.');btn('box','Main menu',home);return}
  for(let p of party){p.visible=false;scene.add(p)}
  if(decoration){
@@ -636,6 +637,7 @@ function update(dt){
  checkStops()
  pitchFrame(dt)
  trailBreakFrame(expedition,dt,moving)
+ ridgeWeather(expedition,dt)
  expedition.dog?.update(dt)
  if(game.late&&e.task==='packs')$('world').style.filter='brightness(.71)'
  ren.render(scene,cam)
@@ -659,6 +661,7 @@ $('headlamp').onclick=()=>{if(has(1)||game.battery>0)toggleLamp();else message('
 onkeydown=e=>{
  let k=e.key.toLowerCase()
  if(k==='escape'&&!e.repeat){paused?closeBox():pause();return}
+ if(!paused&&visual==='tourist'&&['1','2','3'].includes(k)&&!e.repeat){e.preventDefault();$("choices").children[Number(k)-1]?.click();return}
  if(paused)return
  if(take?.kind==='wrap'&&[' ','e','enter'].includes(k)){e.preventDefault();take.holding=true;return}
  if(!e.repeat&&!(document.activeElement.tagName==='BUTTON'&&k==='enter')){
@@ -670,7 +673,7 @@ onkeydown=e=>{
   else if(mode==='walk'){
    if(k==='f')$('headlamp').click()
    if(k==='e'||k===' '){e.preventDefault();doInteract()}
-   if('pghtm'.includes(k))startBreak(k)
+   if('pghtmcy'.includes(k))startBreak(k)
 
   }
  }
@@ -688,7 +691,8 @@ function tick(ms){
   timer-=min(delta,1)
   if(timer<=0){const fn=onTimer;onTimer=null;fn()}
  }
- if(visual==='activity')detailFrame(dt)
+ if(visual==='tourist')touristFrame()
+ else if(visual==='activity')detailFrame(dt)
  else if(visual==='room')lodgeFrame(ms)
  else if(mode==='walk')update(dt)
  else if(['cast','still','dawn'].includes(visual)&&ms-renderTime>(software?54:15)){frameActors();renderTime=ms}

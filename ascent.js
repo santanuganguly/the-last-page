@@ -118,7 +118,7 @@ function buildStairs(){
    return [course(t[1])+t[0],Y+dy+tilt*(t[0]-l)+tiltZ*(t[1]-d),-t[1]]
   }
   const h=.012+random()*.022,v=.46+.64*random()
-  const snow=eventNow?.task==='tonglu'?.87:at===6||at===8?.035:clamp((curb?.94:.19)+.14*random()+(at>=11?.22:0)+max(0,abs((l+r)/2)-.62)*.39,0,1)
+  const snow=greenTrail()?.025:at===6?.87:clamp((curb?.94:.19)+.14*random()+(at>=11?.22:0)+max(0,abs((l+r)/2)-.62)*.39,0,1)
   const center=[course((d+end)/2)+(l+r)/2,Y+.006,-(d+end)/2]
   for(let j=0;j<8;j++){
    const m=(j+1)%8

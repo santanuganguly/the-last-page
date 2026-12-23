@@ -44,14 +44,86 @@ function lantern(parent,x,y,z){
  cord(l,rim,[[-.068,.17,0],[0,.29,0],[.068,.17,0]],.006)
  return l
 }
-function human(id){
- let root=new T.Group();root.name=names[id]
+// Each role keeps the expression rig of its base mesh. Shape changes are
+// applied before the speech and blink system captures the neutral face.
+const portraits={
+ Arjun:  {hat:0x233343,trim:0xde7629,style:'stripe',jaw:1.04,cheek:1,nose:1,height:1,width:1},
+ Meera:  {hat:0xe8cf9b,trim:0x993f2b,style:'pom',jaw:.95,cheek:1.04,nose:1,height:.94,width:1},
+ Kabir:  {hat:0x952631,trim:0xefe0bc,style:'fold',jaw:1.07,cheek:1.01,nose:1.08,height:1.035,width:1.04},
+ Nisha:  {hat:0x293240,trim:0x80bab3,style:'earflap',jaw:.94,cheek:1,nose:.96,height:.96,width:.98},
+ Pemba:  {hat:0x792832,trim:0xffb749,style:'wrap',jaw:1.02,cheek:1.03,nose:1,height:.91,width:1.05},
+ Dawa:   {hat:0x343e29,trim:0xc69955,style:'brim',jaw:1.03,cheek:.97,nose:1.03,height:.98,width:1},
+ Tara:   {hat:0xc05526,trim:0xffd789,style:'peak',jaw:1.18,cheek:1.09,nose:1.15,height:1.015,width:.97,skin:0xe3ae86,hair:0x472720,bag:0x873c25},
+ Dev:    {hat:0x263648,trim:0x95c8bc,style:'band',jaw:.83,cheek:.94,nose:.88,height:.99,width:.96,skin:0xd99d78,hair:0x231816,bag:0x153f48},
+ Mira:   {hat:0x624063,trim:0xf3bdcb,style:'muffs',jaw:1.15,cheek:.96,nose:1.14,height:.925,width:1.07,skin:0xb97959,hair:0x251820,bag:0x59507b},
+ 'Tea seller':{hat:0x31585a,trim:0xebaf6a,style:'bun',jaw:1.02,cheek:.94,nose:1.14,height:.965,width:.98,skin:0xc48367,hair:0x59443a},
+ Shopkeeper:{hat:0x733628,trim:0xf7cea2,style:'knit',jaw:1.18,cheek:1.09,nose:.88,height:.94,width:1.11,skin:0xba8060,hair:0x52443c}
+}
+function headwear(head,torso,look,ey,hair){
+ const {style,hat,trim}=look
+ const cap=joint(head,'Beanie',0,ey+.056,-.004)
+ cap.rotation.x=-.17
+ const band=(y,h,c,r=.103)=>shell(cap,c,[[y,r-.003,.121],[y+.003,r,.126],[y+h-.003,r,.126],[y+h,r-.003,.121]])
+ const bare=['band','muffs','bun'].includes(style)
+ if(bare){
+  oval(head,hair,0,.104,-.016,.097,.065,.117)
+  for(const s of [-1,1])oval(head,hair,s*.082,.061,-.016,.016,.062,.072)
+ }else{
+  shell(cap,hat,[[-.025,.098,.119],[.016,.101,.123],[.058,.092,.111],[.087,.068,.089],[.096,.04,.056],[.104,.001,.001]])
+  band(-.021,.034,hat)
+ }
+ if(style==='stripe'||style==='fold'||style==='knit'){
+  band(-.012,.011,trim,.105)
+  if(style==='fold')band(.005,.007,trim,.105)
+  if(style==='knit')for(let j=0;j<18;j++)oval(cap,trim,.102*sin(j*.349),.003,.126*cos(j*.349),.003,.009,.003)
+ }
+ if(style==='pom')oval(cap,hat,0,.12,-.02,.041,.042,.041)
+ if(style==='wrap'){
+  band(-.022,.046,hat,.106);band(-.011,.007,trim,.108)
+  for(let i=0;i<14;i++)oval(cap,trim,.104*sin(i*.449),.012,.125*cos(i*.449),.006,.006,.006)
+ }
+ if(style==='peak'||style==='brim'){
+  cap.scale.y=.76
+  oval(cap,hat,0,-.013,.049,style==='brim'?.161:.112,.011,.158)
+  band(-.004,.014,trim)
+  if(style==='peak')oval(head,hair,0,.006,-.132,.046,.121,.045).rotation.x=.36
+ }
+ if(style==='band'){
+  for(let i=-4;i<=4;i++)oval(head,hair,i*.019,.137-.0018*i*i,.028,.027,.04+.007*cos(i*3),.07).rotation.z=-.3
+  band(-.021,.046,hat,.111);band(-.008,.007,trim,.113)
+ }
+ if(style==='bun'){
+  oval(head,hair,0,.159,-.073,.059,.049,.056)
+  band(-.021,.027,hat)
+ }
+ if(style==='muffs'||style==='earflap'){
+  for(const s of [-1,1]){
+   oval(head,hat,s*.096,.019,0,.029,.05,.045)
+   oval(head,trim,s*.114,.018,0,.014,.036,.032)
+   if(style==='muffs')for(let j=0;j<5;j++)oval(head,hair,s*(.077+.009*sin(j*3)),.064-j*.03,-.05,.032,.05,.057)
+  }
+  if(style==='muffs')cord(head,trim,Array.from({length:19},(_,i)=>[.106*cos(i*pi/18),.03+.144*sin(i*pi/18),-.018]),.01)
+ }
+ if(look.bag||bare||style==='knit'){
+  shell(torso,trim,[[.535,.139,.15],[.554,.144,.157],[.578,.13,.141],[.596,.116,.121]],0,0,.011,2)
+ }
+}
+function human(id,role=names[id]){
+ const look=portraits[role],guest=role!==names[id]
+ let root=new T.Group();root.name=role
  let base=joint(root,'Pelvis',0,.93,0),torso=joint(base,'Chest'),head=joint(torso,'Head',0,.669,.043)
- const girl=[1,3,4].includes(id),f=faces[id],ink=0x18212c,belt=0x31363b,c=coats[id],hat=[0x303846,0xe6ce94,0x951d23,0x293240,0x792832,0x343e29][id]
- root.scale.setScalar([1,.94,1.035,.96,.91,.98][id])
+ const girl=[1,3,4].includes(id),f=faces[id],ink=0x18212c,belt=0x31363b,c=coats[id]
+ root.scale.set(look.height*look.width,look.height,look.height)
+ const shaped=f.p.map(n=>n*.00001)
+ for(let i=0;i<shaped.length;i+=3){
+  const x=shaped[i],y=shaped[i+1],z=shaped[i+2]
+  const jaw=Math.exp(-(((y+.058)/.032)**2)),cheek=Math.exp(-(((y+.012)/.024)**2))
+  shaped[i]*=1+(look.jaw-1)*jaw+(look.cheek-1)*cheek
+  if(z>.05)shaped[i+2]+=(look.nose-1)*.045*Math.exp(-((x/.019)**2+((y+.013)/.024)**2))
+ }
  let faceGeo=new T.BufferGeometry()
- faceGeo.setAttribute('position',new T.Float32BufferAttribute(f.p.map(n=>n*.00001),3));faceGeo.setAttribute('uv',new T.Float32BufferAttribute(f.t.map(n=>n/65535),2));faceGeo.setIndex(f.f);faceGeo.computeVertexNormals()
- let flesh=new T.MeshStandardMaterial({map:skinMaps[id===4?2:girl?1:0],color:[0xca926f,0xe2aa87,0xb78165,0xcb9271,0xe0ac89,0xeab792][id],roughness:.7})
+ faceGeo.setAttribute('position',new T.Float32BufferAttribute(shaped,3));faceGeo.setAttribute('uv',new T.Float32BufferAttribute(f.t.map(n=>n/65535),2));faceGeo.setIndex(f.f);faceGeo.computeVertexNormals()
+ let flesh=new T.MeshStandardMaterial({map:skinMaps[id===4?2:girl?1:0],color:look.skin??[0xca926f,0xe2aa87,0xb78165,0xcb9271,0xe0ac89,0xeab792][id],roughness:.7})
  let visage=put(head,faceGeo,flesh,0,0,0);visage.name='Face'
  const eyes=[],brows=[];let [ex,ey,ez]=f.eye
  for(let k of [-1,1]){
@@ -67,30 +139,25 @@ function human(id){
    brow.push([X,Y,hit?hit.point.z:ez+.018])
   }
   let b=cord(head,0x39241c,brow,.0027);b.userData.side=k;brows.push(b)
-  if(id===2||id===3){
+  if((!guest&&(id===2||id===3))||role==="Tea seller"){
    put(head,new T.TorusGeometry(.024,.00185,8,36),ink,k*ex,ey,ez+.026)
    cord(head,ink,[[k*.054,ey,ez+.026],[k*.073,ey+.003,.036],[k*.082,ey,-.012]],.002)
   }
  }
- if(id===2||id===3)block3(head,ink,0,ey+.006,ez+.026,.017,.003,.003)
- let hair=id===4?0x483630:0x241b1b
+ if((!guest&&(id===2||id===3))||role==="Tea seller")block3(head,ink,0,ey+.006,ez+.026,.017,.003,.003)
+ let hair=look.hair??(id===4?0x483630:0x241b1b)
  oval(head,hair,0,.051,-.045,.088,.11,.077)
  if(girl){
   for(let s of [-1,1]){
    oval(head,hair,.076*s,.043,.014,.013,.056,.04)
-   if(id===1)cord(head,hair,[[s*.072,.082,.035],[s*.074,.036,.056],[s*.071,-.043,.048],[s*.077,-.068,.069]],.004)
+   if(!guest&&id===1)cord(head,hair,[[s*.072,.082,.035],[s*.074,.036,.056],[s*.071,-.043,.048],[s*.077,-.068,.069]],.004)
   }
-  if(id!==4)for(let i=0;i<9;i++)oval(torso,hair,.105+.009*sin(i*2.3),.64-i*.032,.025+min(.16,i*.039),.029-i*.001,.044,.029)
+  if(!guest&&id!==4)for(let i=0;i<9;i++)oval(torso,hair,.105+.009*sin(i*2.3),.64-i*.032,.025+min(.16,i*.039),.029-i*.001,.044,.029)
  }
  if(id===0||id===2||id===5){
   for(let k of [-1,1])oval(head,hair,k*.074,.058,.013,.012,.039,.034)
  }
- let cap=joint(head,'Beanie',0,ey+.056,-.004)
- cap.rotation.x=-.17
- shell(cap,hat,[[-.025,.098,.119],[-.006,.101,.124],[.016,.101,.123],[.022,.096,.117],[.058,.092,.111],[.087,.068,.089],[.096,.04,.056],[.104,.001,.001]])
- shell(cap,hat,[[-.021,.101,.123],[-.019,.103,.126],[.009,.102,.125],[.013,.099,.124]],0,0,0,0)
- block3(cap,0xa8703b,.022,-.003,.124,.032,.023,.003)
- if(id===1||id===2)oval(cap,hat,0,.12,-.02,.038,.037,.038)
+ headwear(head,torso,look,ey,hair)
  let hip=girl?.166:.185, shoulder=girl?.182:.205
  shell(torso,c,[[-.095,hip,.144],[-.056,hip+.016,.155],[.10,hip,.144],[.24,hip-.01,.139],[.38,shoulder,.157],[.474,shoulder,.144],[.53,.167,.113],[.554,.092,.093]],0,0,0,8)
  oval(torso,ink,0,-.052,0,.188,.106,.134)
@@ -100,7 +167,7 @@ function human(id){
  cord(torso,belt,[[0,-.08,.15],[0,.17,.142],[0,.38,.16],[0,.52,.167],[0,.595,.15]],.006)
  block3(torso,0xccccbd,0,.516,.175,.011,.034,.008)
  let pack=joint(torso,'Pack',0,.238,-.209)
- let bag=[0x2a4447,0x67362b,0x373437,0x355361,0x705436,0x3b4551][id]
+ let bag=look.bag??[0x2a4447,0x67362b,0x373437,0x355361,0x705436,0x3b4551][id]
  shell(pack,bag,[[-.283,.126,.074],[-.25,.185,.112],[-.148,.19,.129],[.159,.18,.119],[.25,.158,.103],[.27,.1,.05]])
  oval(pack,bag,0,.24,0,.193,.096,.133)
  shell(pack,bag,[[-.208,.119,.038],[-.18,.142,.062],[.061,.129,.066],[.081,.111,.046]],0,0,-.111,1)
@@ -126,22 +193,25 @@ function human(id){
   for(let j=0;j<4;j++)block3(foot,0x95745a,0,.043+j*.012,.098-j*.012,.09,.009,.014)
   let arm=joint(torso,'Arm'+suffix,(shoulder+.01)*s,.425,0),elbow=joint(arm,'Elbow'+suffix,0,-.317,0)
   oval(arm,c,0,-.021,0,.092,.118,.105)
-  shell(arm,c,[[-.354,.079,.087],[-.257,.082,.094],[-.16,.091,.102],[-.04,.092,.099],[.032,.08,.082]],0,0,0,5)
-  shell(elbow,c,[[-.298,.057,.058],[-.264,.067,.071],[-.127,.08,.084],[-.05,.079,.086],[.035,.077,.08]],0,0,0,4)
+  // Rounded sleeve ends overlap at the pivot, including at full elbow flexion.
+  shell(arm,c,[[-.396,.001,.001],[-.384,.042,.044],[-.361,.068,.071],[-.329,.08,.083],[-.289,.082,.087],[-.19,.088,.094],[-.09,.092,.099],[.018,.081,.085]],0,0,0,4)
+  shell(elbow,c,[[-.278,.048,.049],[-.262,.059,.06],[-.239,.065,.066],[-.156,.074,.078],[-.065,.078,.083],[-.012,.082,.085],[.018,.081,.082],[.047,.067,.068],[.069,.043,.045],[.08,.001,.001]],0,0,0,4)
+  oval(elbow,c,0,0,0,.082,.083,.086)
+  oval(elbow,c,0,-.248,0,.064,.034,.065)
   const hand=glove(elbow,s,suffix)
-  if(id===4&&s===1)lantern(elbow,0,-.637,.018)
+  if(role==="Pemba"&&s===1)lantern(elbow,0,-.637,.018)
   limbs.push({s,thigh,shin,foot,arm,elbow,hand})
  }
- if(id===1){
+ if(role==="Meera"||role==="Tara"){
   block3(torso,ink,0,.276,.209,.196,.13,.081)
   cyl(torso,0x222627,0,.274,.273,.06,.112).rotation.x=pi/2
   for(let s of [-1,1])cord(torso,ink,[[.099*s,.266,.206],[.084*s,.426,.164],[.101*s,.561,.12]],.008)
  }
- if(id===3){
+ if(role==="Nisha"){
   block3(pack,0xb92923,0,-.071,-.178,.142,.108,.022)
   for(let j of [0,1])block3(pack,0xffffff,0,-.071,-.193,j?.026:.072,j?.072:.026,.006)
  }
- if(id===4)for(let i=0;i<5;i++)cyl(pack,0x896544,(i-2)*.055,.167,-.146,.026,.56+i*.02).rotation.z=.25
+ if(role==='Pemba')for(let i=0;i<5;i++)cyl(pack,0x896544,(i-2)*.055,.167,-.146,.026,.56+i*.02).rotation.z=.25
  root.rig={head,torso,base,limbs,facePose:attachExpression(id,head,visage,eyes,brows)}
  root.pose=(phase,stride=0,t=0,sitting=false)=>{
   base.position.x=0; base.position.y=.93-.039*stride*abs(cos(phase))-(sitting?.42:0)

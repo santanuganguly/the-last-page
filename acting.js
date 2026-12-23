@@ -182,6 +182,7 @@ function attachExpression(id,head,face,eyes,brows){
  }
  const offset=indices.get(520)[0],Y=rest[offset+1],Z=rest[offset+2]
  const mouth=joint(head,'Oral cavity',0,Y,Z)
+ if(head.parent.parent.parent.name==="Tea seller")mouth.position.z-=.003
  oval(mouth,0x300f14,0,-.006,-.016,.027,.018,.010)
  const teeth=joint(mouth,'Upper teeth')
  for(let k=-3;k<3;k++){
@@ -227,31 +228,58 @@ function attachExpression(id,head,face,eyes,brows){
 }
 // Neutral hand points down. Each finger flexes around its own knuckle.
 function glove(parent,s,side){
- const wrist=joint(parent,'Wrist'+side,0,-.271,.008),leather=0x202830
- oval(wrist,leather,0,-.047,0,.037,.067,.058)
- oval(wrist,0x111920,0,-.003,0,.059,.023,.061)
+ const wrist=joint(parent,'Wrist'+side,0,-.271,.008)
+ const leather=0x263541,pad=0x1d2933
+ // Knit insert bridges the sleeve and palm even when the wrist rolls.
+ cyl(parent,0x18232c,0,-.267,.004,.057,.055,.061)
+ cyl(parent,0x43515a,0,-.284,.004,.0575,.006)
+ oval(wrist,pad,0,-.016,0,.046,.048,.049)
+ shell(wrist,leather,[[-.107,.011,.039],[-.094,.026,.052],[-.066,.032,.055],[-.04,.034,.051],[-.016,.036,.045],[.01,.027,.034]])
+ oval(wrist,leather,0,-.086,0,.029,.024,.051)
+ oval(wrist,pad,-s*.018,-.058,.017,.023,.041,.033)
  const fingers=[]
  for(let j=0;j<4;j++){
-  const knuckle=joint(wrist,'Finger'+side+j,0,-.078,.035-j*.023)
-  let L=[.047,.051,.048,.038][j]
-  oval(knuckle,leather,0,-L*.45,0,.016,L*.72,.014)
-  const tip=joint(knuckle,'Tip'+side+j,0,-L,0)
-  oval(tip,0x19222b,0,-.018,0,.015,.029,.0135)
-  fingers.push([knuckle,tip])
+  const L=[.082,.09,.083,.068][j],r=[.0136,.014,.0133,.012][j]
+  const knuckle=joint(wrist,'Finger'+side+j,0,-.09+(j===3?.007:0),.038-j*.025)
+  // Overlapping rounded knuckles preserve the silhouette throughout a grip.
+  const middle=joint(knuckle,'Middle'+side+j,0,-L*.45,0)
+  const tip=joint(middle,'Tip'+side+j,0,-L*.29,0)
+  oval(knuckle,leather,0,-L*.217,0,r*1.12,L*.239+r,r)
+  oval(middle,leather,0,-L*.14,0,r,L*.155+r,r*.96)
+  oval(tip,pad,0,-L*.115,0,r*.96,L*.134+r*.89,r*.92)
+  fingers.push([knuckle,middle,tip])
  }
- const thumb=joint(wrist,'Thumb'+side,-s*.017,-.029,.039)
- oval(thumb,leather,0,-.03,0,.019,.047,.022)
- return (openness,twist,flex,point)=>{
-  wrist.rotation.set(flex,0,s*twist,'ZXY')
-  thumb.rotation.set(-.54-openness*.34,0,-s*.42)
-  for(let j=0;j<4;j++){
-   let curl=1-openness
-   if(point)curl+=(j?Math.max(curl,.74)-curl:.02-curl)*point
-   const [base,tip]=fingers[j]
-   base.rotation.set((j-1.35)*.082*openness,0,-s*(.09+.71*curl))
-   tip.rotation.z=-s*(.14+.92*curl)
-  }
+ const thumb=joint(wrist,'Thumb'+side,-s*.021,-.037,.034)
+ oval(thumb,leather,0,-.021,0,.021,.039,.022)
+ const thumbTip=joint(thumb,'Thumb tip',0,-.044,0)
+ oval(thumbTip,pad,0,-.015,0,.017,.03,.017)
+ return (openness,twist,flex,point,roll=0,beat=0)=>{
+  const open=clamp(openness,0,1)
+  wrist.rotation.set(flex,roll,s*twist,'ZXY')
+  thumb.rotation.set(-.35-.72*open,0,-s*(.83-.48*open))
+  thumbTip.rotation.set(.7*(1-open),0,-s*.24)
+  fingers.forEach(([base,middle,tip],j)=>{
+   const spread=(j-1.35)*.09*open
+   let curl=clamp((1-open)*(.88+.06*j)+.033*beat*(j-1.5),0,1)
+   if(point)curl+=((j?max(curl,.8):.02)-curl)*point
+   base.rotation.set(spread,0,-s*(.038+.84*curl))
+   middle.rotation.z=-s*(.045+1.08*curl)
+   tip.rotation.z=-s*(.03+.62*curl)
+  })
  }
+}
+// The forearm leads, then the wrist and fingers follow through.
+function helloGesture(l,weight,t){
+ const {arm,elbow,s,hand}=l
+ const swing=sin(t*6.1),follow=sin(t*6.1-.52)
+ const mix=(x,y)=>x+(y-x)*weight
+ arm.rotation.x=mix(arm.rotation.x,-1.02+.046*swing)
+ arm.rotation.z=mix(arm.rotation.z,s*(.61+.06*swing))
+ arm.rotation.y=mix(arm.rotation.y,-s*.16)
+ elbow.rotation.x=mix(elbow.rotation.x,-2.02+.09*cos(t*6.1))
+ elbow.rotation.z=mix(elbow.rotation.z,s*(.31*swing-.1))
+ elbow.rotation.y=mix(elbow.rotation.y,-s*.44)
+ hand(.21+.75*weight,.19*follow*weight,.11*weight*cos(t*6.1),0,-s*1.08*weight,follow*weight)
 }
 function perform(root,id,speaker,side,t){
  const line=performanceLine

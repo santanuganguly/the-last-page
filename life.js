@@ -145,8 +145,8 @@ function workLocal(p,i,t){
  limbs.forEach(({arm,elbow,s,hand})=>{
   arm.rotation.set(i?-.37+.13*s*sweep:s<0?-.24-.57*reach:-.27,-s*(i?.42:.12),s*.146+(i?.27*sweep:0))
   elbow.rotation.x=i?-.7-s*.26:s<0?-1.12+.12*reach:-.95
-  if(s>0){arm.rotation.x-=.64*wave;elbow.rotation.x-=wave*(.88+.17*sin(age*8));arm.rotation.z+=.41*wave}
-  hand(.055+.51*wave,0,0,false)
+  if(s>0)helloGesture({arm,elbow,s,hand},wave,age)
+  else hand(.055,0,0,false)
  })
  const prop=p.userData.work
  prop.rotation.set(i?.92:1.27+.49*reach+.84*pour,i?.22*sweep:0,i?-.43*sweep:0)
@@ -284,7 +284,7 @@ function trailLife(e){
  if(e.task==='tonglu'||e.task==='jaubari'||e.task==='wheel'||e.task==='tea'){
   const d=e.task==='tea'?14:11
   v.wild={d,root:trailGroup('Wildlife',d,0),legs:[]}
-  if(e.task==='jaubari'||e.task==='wheel')muntjac(v.wild)
+  if(e.task==='jaubari'||e.task==='wheel')loadStag(v.wild)
   else pheasant(v.wild)
  }
 }
@@ -310,32 +310,9 @@ function pheasant(o){
  for(let i=-2;i<=2;i++)oval(o.head,0x969794,i*.013,.111,-.032,.009,.022,.078).rotation.x=.36
  p.scale.setScalar(1.21)
 }
-function muntjac(o){
- o.name='Barking deer'
- const p=o.root,fur=0x9f542a
- oval(p,fur,0,.513,0,.161,.176,.39)
- oval(p,0xad6135,0,.536,-.255,.164,.203,.194)
- oval(p,0xe4ba84,0,.506,-.382,.073,.096,.085)
- oval(p,fur,0,.658,.281,.108,.208,.118).rotation.x=.54
- o.head=joint(p,'Head',0,.791,.374)
- oval(o.head,fur,0,.012,.043,.094,.118,.121)
- oval(o.head,0xb4714b,0,-.041,.138,.065,.067,.116)
- oval(o.head,0x231e1c,0,-.036,.232,.05,.037,.039)
- for(let s of [-1,1]){
-  oval(o.head,0x211c19,.081*s,.031,.092,.018,.023,.021)
-  oval(o.head,fur,.112*s,.131,-.01,.046,.104,.033).rotation.z=-.65*s
-  oval(o.head,0xd39778,.112*s,.131,.007,.031,.076,.017).rotation.z=-.65*s
-  cord(o.head,0x392922,[[s*.066,.104,.08],[s*.032,.046,.133],[s*.029,-.012,.17]],.009)
-  for(let k of [-1,1]){
-   const l=joint(p,'Leg',s*.094,.522,k*.229);o.legs.push(l)
-   oval(l,fur,0,-.096,0,.048,.17,.063)
-   cyl(l,0x79452c,0,-.332,0,.022,.301,.032)
-   oval(l,0x271f1a,0,-.489,.014,.031,.038,.052)
-  }
- }
-}
 function wildlifeFrame(o,dt){
  if(!o)return
+ if(o.stag)return stagFrame(o)
  if(dist>=o.d-6&&!o.start){o.start=clock;message(o.name+'  ·  On the trail')}
  let age=o.start?clock-o.start:0,u=smooth(.5,4.45,age)
  const x=course(o.d)-1.86+3.94*u

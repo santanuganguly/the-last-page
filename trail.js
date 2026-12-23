@@ -126,10 +126,10 @@ function initScene(){
  let sg=g.clone(),q=sg.attributes.position
  for(let j=0;j<q.count;j++)q.setY(j,q.getY(j)*.93+.06*cos(q.getX(j)*5+q.getZ(j)*2))
 
- let top=mesh(sg,cap,X,y+s*.185,d);top.scale.set(s*.97,s*.97,s*.826)
+ let top=mesh(sg,greenTrail()?stone:cap,X,y+s*.185,d);top.scale.set(s*.97,s*.97,s*.826)
  }}
  // Two staggered boot prints at each bend lead to the next person.
- const prints=new T.MeshLambertMaterial({color:0x7588a1})
+ const prints=new T.MeshLambertMaterial({color:greenTrail()?0x675746:0x7588a1})
  for(let d=.4,i=0;d<mission.length-1;d+=.66,i++){
  if(onSteps(d))continue
  let l=course(d)+.13*(i%2?1:-1)+.32*sin(.6*d)+mission.side*clamp((d-mission.length+7)/6,0,1)
@@ -139,7 +139,7 @@ function initScene(){
  }
  if(!storm&&at!==6)flags(at===17?mission.length:at===4?17:11)
  let trees=objects.filter(o=>o.n===3&&(o.d<3||o.x>course(o.d)+2||o.x<course(o.d)-8&&o.d<28)&&!(at===17&&o.d>27))
- addForest(trees.filter((o,i)=>at>7||i%5===0),true)
+ addForest(trees.filter((o,i)=>at>7||i%5===0),!greenTrail())
  if(at<=7)addForest(trees.filter((o,i)=>i%5!==0),false)
  floorCover();lodges();buildStairs();buildSky()
 }
@@ -197,10 +197,10 @@ addEventListener('pointermove',e=>{
  if(e.pointerId===touch){moveStick(e);return}
  if(e.pointerType==='mouse'){
   if(e.target.closest('button,#overlay'))return
-  const mx=e.clientX*2/innerWidth-1;aimX=mode==='walk'?mx*(.76+mx*mx*1.54):mx*1.06
+  const mx=e.clientX*2/innerWidth-1;aimX=mode==='walk'?clamp(mx*(.92+mx*mx*2.65),-pi,pi):mx*1.06
   aimY=(1-2*e.clientY/innerHeight)*(mode==='walk'?.92:.55)
  }else if(drag&&drag[0]===e.pointerId){
-  aimX=clamp(aimX+(e.clientX-drag[1])*.005,-2.6,2.6)
+  aimX=clamp(aimX+(e.clientX-drag[1])*.006,-pi,pi)
   aimY=clamp(aimY-(e.clientY-drag[2])*.004,-.95,.95)
   drag=[e.pointerId,e.clientX,e.clientY]
  }

@@ -16,13 +16,13 @@ function contact(parent,x,z,w,h){
  let m=put(parent,new T.PlaneGeometry(w,h),shadowMat,x,.024,z);m.rotation.x=-pi/2
 }
 function villager(parent,id,x,z,coat){
- const p=human(id)
+ const p=human(id,id===4?'Tea seller':'Shopkeeper')
  p.getObjectByName('Pack').visible=false;p.getObjectByName('Harness').visible=false
  const body=p.rig.torso
  body.traverse(o=>{
   if(o.material?.color?.getHex()===coats[id]){o.material=o.material.clone();o.material.color.setHex(coat)}
  })
- p.name='Village resident';p.rotation.y=-.34;p.position.set(x,.015,z)
+ p.userData.role=p.name;p.rotation.y=-.34;p.position.set(x,.015,z)
  p.scale.multiplyScalar(.99)
  shell(body,0x70432a,[[.50,.159,.158],[.56,.15,.157],[.61,.114,.13]],0,0,.01,3)
  parent.add(p);contact(parent,x,z,.92,.61);p.getObjectByName('Lamp')?.removeFromParent();equipLocal(p,id);expedition.locals.push(p)
@@ -57,11 +57,11 @@ function grassland(){
  for(let i=0;i<(software?9400:21700);i++){
   let d=rand()*62,r=(rand()<.56?-1:1)*(1.31+rand()**1.6*9),X=course(d)+r
   if(at===8&&r>0&&d<24)continue
-  let Y=height(X,d)-.069,h=.18+.46*rand(),hue=rand()
+  let Y=height(X,d)-.069,h=(.18+.46*rand())*(eventNow.task==='jaubari'?.48:1),hue=rand()
   for(let j=0;j<4;j++){
    let x=X+rand()*.29,z=-d+rand()*.26,w=.015+rand()*.022,l=h*(.65+.46*rand()),n=pos.length/3
    pos.push(x-w,Y,z,x+w,Y,z,x+.31*(rand()-.5),Y+l,z+.16*(rand()-.5))
-   let a=.068+.32*hue,b=.15+.16*hue
+   let a=.048+.24*hue,b=.17+.23*hue
    colors.push(a*.35,b*.38,.026,a*.35,b*.38,.026,a*1.3,b*1.23,.063)
    bend.push(0,0,l);indices.push(n,n+1,n+2)
   }
@@ -126,7 +126,8 @@ function buildExpedition(e){
    if(frames7.length)showFilm7(Math.floor(({TONGLU:.08,TUMLING:.23,JAUBARI:.37,GAIRIBAS:.52,KALIPOKHRI:.70,"BIKHEY RIDGE":.89}[name]||0)*Math.max(0,frames7.length-6)),Math.min(6,frames7.length),"Trail memories  /  Episode 4")
   })
  }
- if(e.task!=='tonglu'&&(at===6||at===8))grassland()
+ if(greenTrail()||e.task==='jaubari')grassland()
+ highCountry(v,e)
  if(at===6){
   valley()
   if(e.task==='jaubari'){
@@ -195,6 +196,7 @@ function checkStops(){
   if(item.required&&dist>item.d-1.5){let old=dist;dist=item.d-1.5;x+=course(dist)-course(old)}
   if(dist>=item.d-3.3&&dist<=item.d+.8){v.now=item;break}
  }
+ visitTourists(v)
  if(v.build){v.now=null;$('use').hidden=true}
  if(v.now){$('use').hidden=false;$('use').textContent=v.now.label}
  if(v.wind)v.wind.value=clock

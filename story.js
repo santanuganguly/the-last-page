@@ -4,8 +4,8 @@ const icons={play:'M6 3v18l14-9Z',book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-
 const icon=n=>'<svg viewBox="0 0 24 24"><path d="'+icons[n]+'"/></svg>'
 const btn=(el,html,fn)=>{let b=document.createElement('button');b.innerHTML=html;b.onclick=()=>{b.blur();fn()};$(el).append(b);return b}
 let mode='menu',at=4,save={sound:true,voice:true,quality:1},paused=false,weather=.08
-try{Object.assign(save,JSON.parse(localStorage.getItem('lastPageV9')))}catch{}
-function record(){try{localStorage.setItem('lastPageV9',JSON.stringify(save))}catch{}}
+try{Object.assign(save,JSON.parse(localStorage.getItem('lastPageV12')))}catch{}
+function record(){try{localStorage.setItem('lastPageV12',JSON.stringify(save))}catch{}}
 let ac,mix,wind,noiseBuffer,beat=0
 function note(f,d,volume,offset=0){
  if(!ac||!save.sound)return

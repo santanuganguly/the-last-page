@@ -109,10 +109,10 @@ function groundShader(plane){
  })
  shadowAtlas.colorSpace=T.NoColorSpace
  let m=new T.MeshPhongMaterial({map:snowMap,specular:0x070809,normalMap:bump,normalScale:new T.Vector2(.65,.65),vertexColors:true})
- let earthAmount=eventNow?.task==='tonglu'?.025:at===6?1:at===8?.83:at===4?.46:at===7?.28:.05
+ let earthAmount=greenTrail()?1:eventNow?.task==='jaubari'?.48:.025
  m.onBeforeCompile=shader=>{
-  shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount}
-  shader.fragmentShader='uniform sampler2D earthTex,shadowsTex;uniform float earthAmount;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.uniforms.route={value:at};shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount}
+  shader.fragmentShader='uniform sampler2D earthTex,shadowsTex;uniform float earthAmount,route;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    vec2 v=vMapUv*3.;
    vec3 peat=texture2D(earthTex,vMapUv*1.18).rgb;
@@ -123,8 +123,8 @@ function groundShader(plane){
    vec3 soil=peat*vec3(1.25,1.3,.85);
    float settled=smoothstep(.16,.52,peat.r+a*.58+earthAmount*.35);
    diffuseColor.rgb=mix(ice,soil,earthAmount>.7?.96:mixFactor*min(earthAmount*2.12,1.));
-   float verge=smoothstep(1.25,2.3,abs(v.x-(2.7*sin(v.y*.129+6.)+1.15*sin(v.y*.23))));
-   if(earthAmount>.9)diffuseColor.rgb*=mix(vec3(1.),vec3(.68,1.23,.54),verge);
+   float verge=smoothstep(1.25,2.3,abs(v.x-(2.7*sin(v.y*.129+route)+1.15*sin(v.y*.23))));
+   if(earthAmount>.9)diffuseColor.rgb*=mix(vec3(1.),vec3(.54,1.56,.46),verge);
    diffuseColor.rgb+=vec3(.2)*smoothstep(.32,.5,crystals)*(1.-settled);
    float shade=texture2D(shadowsTex,(v+vec2(25.,45.))/vec2(50.,110.)).r;
    diffuseColor.rgb*=mix(vec3(.11,.21,.35),vec3(1.),shade);
