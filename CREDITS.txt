@@ -1,0 +1,63 @@
+THE LAST PAGE OF SANDAKPHU
+A browser adaptation of the supplied 15-page game script. The roadmap in that script describes a longer future production.
+
+3D cast
+Arjun, Meera, Kabir, Nisha, Pemba and Dawa. The GLB versions use articulated object hierarchies with Walk and Rest clips in metres, Y up. They are not single skinned meshes. Rohan is present in writing and recordings. Run the Cast Viewer in a WebGL 2 browser or open individual GLBs in Blender.
+
+Head topology, morph data and skin textures adapted from MakeHuman Community assets released under CC0. Only the head and neck are used. Original asset license notices and source locations
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/targets/macrodetails
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
+https://creativecommons.org/publicdomain/zero/1.0/
+Custom articulated bodies, winter clothing, gear and props built for this game. The mountain panorama is AI-generated. The shared trail uses CC0 terrain and wood textures by Poly Haven.
+https://polyhaven.com/a/snow_02
+https://polyhaven.com/a/rock_face_03
+https://polyhaven.com/a/weathered_planks
+https://polyhaven.com/a/forest_ground_04
+Three.js r160 and its GLTFExporter are MIT licensed. See LICENSE.txt. Barlow Condensed and Caveat use the SIL Open Font License. See the included font notices.
+
+Source build
+Run python -m http.server 3000 from the game directory, then open http://localhost:3000 or http://localhost:3000/cast.html. The standalone HTML downloads contain embedded assets and require no server. Play on a device with WebGL 2. Progress is stored locally. Version 6 uses its own save slot, lastPageV6. Voices can be switched off in Settings.
+
+Controls
+WASD or arrows to walk, Shift to run, move the mouse or drag on touchscreens to look, R to centre, E to interact, F for light, N for the notebook and Esc to pause. Select choices with the mouse or touch. Rest by standing still. Make six packing choices, then confirm. The silent minute at Meghma is intentional. Select three notebook memories in your preferred order at sunrise. Turning back takes priority if the final voicemail was also left unheard.
+
+
+Version 2 / Voiced edition
+Original synthetic dialogue rendered with Kokoro-82M v1.0 and Kokoro ONNX. English delivery uses blended preset voices. No voice cloning or live internet speech services. The model, voice presets and runtime are not included in the game.
+https://huggingface.co/hexgrad/Kokoro-82M
+https://github.com/thewh1teagle/kokoro-onnx
+The 135 audio clips, phoneme timings and amplitude envelopes ship with this edition. The six on-screen characters use scripted animation, facial deformation targets from MakeHuman (CC0), articulated gloves and speech-driven movement. All GLB files from the first draft remain separate. To change a line, replace the matching MP3 and its entry in lines.js. Timing uses 25 ms per phoneme duration unit and 30 ms per energy sample.
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/targets/expression
+
+
+Version 3 / First person
+Dialogue and linear story scenes advance automatically. Space skips a line. Decisions, inventory, trail interactions and the summit photograph stay under player control. Try the trail on the main menu loads the first section without changing saved progress. The default sky and mountain range on the playable trail are three-dimensional. The menu and notebook retain the original illustration.
+
+The alpine scenery is an original, stylized interpretation of the Himalayas. It uses synthetic topography. Ground steps are built in ascent.js and matched to the walking camera. The terrain data and baked surface shading are embedded in alpine.js. To regenerate those data in the source package, run python tools/alpine.py from the folder containing game and tools, with NumPy, SciPy and Pillow installed. The browser game already includes the generated data.
+
+Version 4 / Cinematic edition
+Conversations use real-time camera cuts and listener reactions. Scene select opens individual scenes without writing story progress. Pour on gold for three cups. Step left or right at the three amber marks in the bamboo grove. Hold and release on gold for the splint. Strike and feed the hearth on gold. These activities are fictional.
+Visual research included the Indiahikes Sandakphu Phalut guide and photographs of the Samanden to Molley forest, Samanden, the trail to Sepi and Molley in winter. The original game geometry evokes these places and does not reproduce the actual route. No reference photographs or footage are bundled.
+https://indiahikes.com/sandakphu-phalut
+
+Version 5 / The long trail
+The summit route contains 15 walking sections. Follow the green signs and press E or tap the action at a lookout. Talk to residents, rest at the tea lane bench, and visit the provisions stall. At night, use the action button to pitch shelter in four stages. Follow the lanterns to collect four bundles of prepared wood, then head for the orange tent. The forest supply caches, camp and hearth are fictional. The game is not a navigation or camping guide.
+
+Landscape and itinerary research
+https://himalayatrekker.com/tours/sandakphu-trek/
+https://indiahikes.com/sandakphu-phalut
+https://trekthehimalayas.com/sandakphu-trek
+The geography combines segments of different route variants. Distances, weather, viewpoints, mountains and village buildings are artistic interpretations. The previous chapters' story and voice recordings are retained.
+
+Version 6 / Life on the trail
+Donkey 3D by Talha Riaz
+https://sketchfab.com/3d-models/7730e7c08e7043b787647ba37519d9b9
+Red Panda by Paleo Modelist
+https://sketchfab.com/3d-models/81007af39d6c4150b88f2abf4cc32a33
+Both licensed under Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+Retrieved through the Objaverse archive at https://huggingface.co/datasets/allenai/objaverse
+Adapted for the game with embedded mesh and texture data, axis and scale changes, material adjustments and procedural movement. The donkey carries added pack gear.
+Barking deer and blood pheasant are original procedural models.

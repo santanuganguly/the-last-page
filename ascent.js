@@ -1,0 +1,207 @@
+// Polar terrain tiles. Positions are fixed in the world so that foothills pass
+// in front of the distant summits when looking around or moving up the trail.
+const hillTextures=alpineData.map(row=>{
+ const t=load.load(row[5]);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping
+ t.anisotropy=4;return t
+})
+let dawnLevel={value:1},alpineSun
+function buildSky(){
+ cam.far=1320;cam.updateProjectionMatrix()
+ const dark=at===11||at===15
+ dawnLevel={value:at===17?.2:1}
+ const sky=new T.Mesh(new T.SphereGeometry(990,48,24),new T.ShaderMaterial({
+  side:T.BackSide,depthWrite:false,
+  uniforms:{dawn:dawnLevel,storm:{value:dark?1:0},morning:{value:at===17?1:0}},
+  vertexShader:`varying vec3 ray;
+  void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`
+  varying vec3 ray; uniform float dawn,storm,morning;
+  float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.103,.137,.097));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  float noise(vec2 v){vec2 a=floor(v),t=fract(v);t=t*t*(3.-2.*t);
+    return mix(mix(hash(a),hash(a+vec2(1,0)),t.x),mix(hash(a+vec2(0,1)),hash(a+1.),t.x),t.y);}
+  void main(){
+    vec3 n=normalize(ray);
+    float h=clamp(n.y,0.,1.);
+    vec3 col=mix(vec3(.96,.82,.65),vec3(.05,.22,.43),smoothstep(-.05,.86,h));
+    col=mix(col,vec3(.016,.079,.2),.65*h);
+    vec3 sun=normalize(mix(vec3(-.86,.56,-.58),vec3(-.24,.20+.31*dawn,-1.),morning));
+    float d=length(n-sun);
+    col=mix(col,vec3(.017,.038,.105)+vec3(.41,.09,.035)*exp(-4.*h),1.-dawn);
+    vec2 p=n.xz/max(.12,h+.08)*vec2(2.,6.);
+    float c=.52*noise(p)+.27*noise(2.17*p)+.13*noise(4.24*p)+.08*noise(9.4*p);
+    col=mix(col,vec3(1.,.87,.78)*(.32+dawn*.68),smoothstep(.42,.78,c)*.48);
+    col+=vec3(1.,.38,.1)*(exp(-d*4.)*.78+exp(-d*19.)*2.);
+    col+=vec3(2.,1.6,.83)*(1.-smoothstep(.028,.032,d));
+    col=mix(col,vec3(.11,.17,.25)+.12*c,storm);
+    float star=smoothstep(.993,.9999,hash(floor(n.xz*330.)))*smoothstep(.1,.55,h);
+    float moon=length(n-normalize(vec3(-.25,.54,-1.)));
+    vec3 night=vec3(.003,.009,.032)+vec3(.019,.036,.068)*(1.-h)+vec3(.46,.68,1.)*(star+.28*exp(-moon*6.)+1.-smoothstep(.032,.035,moon));
+    col=mix(night,col,smoothstep(.04,.2,dawn));
+    gl_FragColor=vec4(col,1.);
+    #include <colorspace_fragment>
+  }`
+ }))
+ sky.renderOrder=-50;sky.frustumCulled=false
+ sky.onBeforeRender=()=>sky.position.copy(cam.position)
+ scene.add(sky)
+ alpineData.forEach(([width,rows,r0,r1,bytes],tier)=>{
+  const raw=atob(bytes),sample=new Int16Array(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer)
+  const mat=new T.MeshBasicMaterial({map:hillTextures[tier],side:T.DoubleSide,fog:false})
+  mat.onBeforeCompile=sh=>{
+   sh.uniforms.dawn=dawnLevel;sh.uniforms.storm={value:dark?1:0}
+   sh.fragmentShader='uniform float dawn,storm;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    diffuseColor.rgb*=mix(vec3(.10,.15,.3),vec3(1.),dawn);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.129,.19,.26),storm*.96);
+   `)
+  }
+  const jump=software?2:1
+  for(let sector=0;sector<16;sector++){
+   const a=sector*width/16,b=a+width/16,cols=(b-a)/jump
+   let g=new T.PlaneGeometry(1,1,cols,rows/jump),p=g.attributes.position,uv=g.attributes.uv
+   for(let i=0;i<p.count;i++){
+    const u=a+(i%(cols+1))*jump,v=Math.floor(i/(cols+1))*jump
+    let r=r0+(r1-r0)*v/rows,angle=2*pi*u/width
+    p.setXYZ(i,r*sin(angle),sample[v*width+(u%width)]/90,-r*cos(angle))
+    uv.setXY(i,u/width,1-v/rows)
+   }
+   const tile=mesh(g,mat,0,0,20)
+   tile.rotation.y=at===17?0:at===4?-.04:at===6?(eventNow.task==='tonglu'?-.62:1.34):at===8?-.28:.38
+   tile.name=['Glacial summit','Far ridge','Valley spur'][tier]
+  }
+ })
+}
+// Each flight has a matching walk surface. The camera rounds the vertical edge
+// over a short distance, while boots land on the actual stone tread.
+let flights=[]
+function grade(theme){
+ flights=[]
+ const spans=theme===6?(eventNow?.task==="jaubari"?[]:[[4,4],[31,5]]):theme===14?[[17,5],[29,4]]:theme===8?[[2,5],[32,9]]:theme===4?[[1.65,11],[15.5,9],[24,12]]:
+  theme===17?[[1.4,15],[11,12],[19.8,12],[29,12],[38.5,12],[49,8]]:
+  theme===11?[[3,7],[11,6]]:[[1.8,12],[10.6,10],[18,11],[26,9],[36,14],[47,10]]
+ for(const [start,n] of spans){
+  const depth=theme===17?.49:.54,rise=theme===17?.176:.145
+  flights.push({start,n,depth,rise,end:start+n*depth})
+ }
+}
+function elevation(d,rounded=false){
+ let level=.026*d-(at===6&&eventNow?.task==="jaubari"?.126*d:0)
+ for(const f of flights){
+  const u=(d-f.start)/f.depth
+  if(u<-.5)break
+  const index=Math.floor(u+.5)
+  const count=rounded?index+smooth(-.44,.44,u-index):Math.floor(u)+1
+  level+=f.rise*clamp(count,0,f.n)-.026*clamp(d-f.start,0,f.end-f.start)
+ }
+ return level
+}
+function onSteps(d){return flights.some(f=>d>=f.start&&d<f.end)}
+function buildStairs(){
+ const position=[],uv=[],colors=[],snowiness=[]
+ function face(points,k,snow,wall=false){
+  for(const i of [0,1,2,0,2,3]){
+   const [x,y,z]=points[i]
+   position.push(x,y,z)
+   uv.push((x+z*.19)*.68,wall?y*1.4:-z*.65)
+   let v=k*(wall&&i<2?.51:1)
+   colors.push(v*.96,v*.99,v*1.03)
+   snowiness.push(snow)
+  }
+ }
+ // Bevel the four corners and top edge of each irregular slab.
+ function slab(l,r,d,end,Y,curb){
+  const cuts=Array.from({length:8},()=>.018+random()**2*(curb?.084:.144))
+  const tilt=(random()-.5)*.064,tiltZ=(random()-.5)*.062
+  const edge=(j,off,dy)=>{
+   let a=l+off,b=r-off,c=d+off,e=end-off
+   const t=[[a+cuts[0],c],[b-cuts[1],c],[b,c+cuts[2]],[b,e-cuts[3]],[b-cuts[4],e],[a+cuts[5],e],[a,e-cuts[6]],[a,c+cuts[7]]][j]
+   return [course(t[1])+t[0],Y+dy+tilt*(t[0]-l)+tiltZ*(t[1]-d),-t[1]]
+  }
+  const h=.012+random()*.022,v=.46+.64*random()
+  const snow=at===6||at===8?.035:clamp((curb?.94:.19)+.14*random()+(at>=11?.22:0)+max(0,abs((l+r)/2)-.62)*.39,0,1)
+  const center=[course((d+end)/2)+(l+r)/2,Y+.006,-(d+end)/2]
+  for(let j=0;j<8;j++){
+   const m=(j+1)%8
+   face([edge(j,0,-.33),edge(m,0,-.33),edge(m,0,-h),edge(j,0,-h)],v*.57,.02,true)
+   face([edge(j,0,-h),edge(m,0,-h),edge(m,h,0),edge(j,h,0)],v*.94,snow*.73)
+   face([edge(j,h,0),edge(m,h,0),center,center],v,snow)
+  }
+ }
+ for(const f of flights){
+  for(let i=0;i<f.n;i++){
+   const d=f.start+i*f.depth,Y=elevation(d+.02),end=d+f.depth
+   let width=1.25+.042*sin(d*.93)
+   const count=3+Math.floor(random()*2)
+   let l=-width
+   for(let j=1;j<=count;j++){
+    const r=j===count?width:width*(2*j/count-1)+.28*(random()-.5)
+    let broken=random()<.14
+    if(broken){
+     let split=(l+r)/2
+     slab(l+.008,split-.012,d+.034,end-.027,Y-.061,false)
+     slab(split+.004,r-.01,d+.009,end-.017,Y-.018,false)
+    }else slab(l+.008,r-.008,d+random()*.032,end-.007,Y+.037*random(),false)
+    l=r
+   }
+   for(let side of [-1,1]){
+    if(random()<.19)continue
+    let w=.15+random()*.17
+    slab(side<0?-width-w:width,side<0?-width:width+w,d+.004,end-.004,Y+.055+random()*.045,true)
+   }
+  }
+ }
+ if(!position.length)return
+ const geo=new T.BufferGeometry()
+ for(const [k,arr,n] of [['position',position,3],['uv',uv,2],['color',colors,3],['frost',snowiness,1]])
+  geo.setAttribute(k,new T.Float32BufferAttribute(arr,n))
+ geo.computeVertexNormals()
+ const mat=new T.MeshPhongMaterial({map:rockMap,normalMap:bump,normalScale:new T.Vector2(.34,.34),specular:0x16191c,vertexColors:true,side:T.DoubleSide})
+ mat.onBeforeCompile=s=>{
+  s.uniforms.ice={value:snowMap};s.uniforms.wear={value:earth}
+  s.vertexShader='attribute float frost; varying float white;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwhite=frost;')
+  s.fragmentShader='varying float white; uniform sampler2D ice,wear;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   float f=texture2D(wear,vMapUv*.53).r;
+   vec3 stone=diffuseColor.rgb*vec3(1.23,1.29,1.32)+.049;
+   vec3 powder=texture2D(ice,vMapUv*1.16).rgb;
+   diffuseColor.rgb=mix(stone,powder,smoothstep(.29,.44,white-f*1.24+.094));
+  `)
+ }
+ mesh(geo,mat,0,0,0).name='Stone stair flights'
+}
+
+// Right hand and telescoping pole. The shaft swings forward on the left step.
+let walkingRig,grip
+function equipPole(){
+ walkingRig=joint(decoration,'Hiker')
+ grip=joint(walkingRig,'Right glove')
+ const nylon=0x182431,rubber=0x26313a
+ const sleeve=joint(grip,'Shell sleeve',.025,-.027,.056)
+ sleeve.rotation.set(-.93,-.23,.36)
+ shell(sleeve,coats[0],[[-.32,.09,.088],[-.18,.078,.083],[-.072,.072,.071],[-.022,.057,.059]],0,0,0,4)
+ cyl(sleeve,nylon,0,-.014,0,.057,.044,.054)
+ cyl(sleeve,0x4b5355,0,-.021,0,.058,.006)
+ const pole=joint(grip,'Pole')
+ cyl(pole,0xa69c89,0,-.704,0,.007,1.18,.01)
+ cyl(pole,0xb15523,0,-.244,0,.011,.20)
+ for(const n of [-.147,-.177,-.317])cyl(pole,nylon,0,n,0,.0115,.012)
+ shell(pole,rubber,[[-.15,.014,.014],[-.102,.022,.027],[-.063,.019,.024],[.025,.021,.029],[.065,.025,.032],[.08,.023,.029]])
+ oval(pole,nylon,0,.076,0,.027,.011,.033)
+ cyl(pole,0xcf6c2b,0,.066,0,.025,.005)
+ oval(grip,nylon,.024,-.007,.012,.042,.063,.049)
+ for(let j=0;j<4;j++){
+  const y=.032-j*.024
+  oval(grip,rubber,.003,y,-.027,.038,.016,.022)
+  oval(grip,nylon,-.023,y,.003,.016,.015,.036).rotation.y=-.19
+ }
+ oval(grip,0x303b41,-.008,.013,.033,.019,.046,.021).rotation.z=.66
+ cord(grip,0x0e181e,[[.008,.067,.024],[-.014,.028,.059],[.015,-.074,.073],[.069,-.062,.027],[.02,.055,0]],.005)
+}
+function swingPole(p,gait){
+ walkingRig.visible=gait>.02
+ if(!walkingRig.visible)return
+ walkingRig.position.copy(cam.position);walkingRig.quaternion.copy(cam.quaternion)
+ const reach=.535+.054*cos(p),edge=Math.tan(cam.fov*pi/360)*reach
+ grip.position.set(min(.401,edge*cam.aspect*.79),-edge*(1.27-.53*gait+.11*sin(p)), -reach)
+ grip.rotation.set(.09+.17*sin(p),-.15+.07*cos(p),.038+.053*sin(p))
+}

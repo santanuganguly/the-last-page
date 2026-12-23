@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>The Last Page of Sandakphu · Cast</title>
+<style>
+@font-face{font-family:Bold;src:url(font.ttf)}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;font:15px Arial;color:#fff6e4;background:radial-gradient(ellipse at 55% 40%,#435a64,#0b1925 76%);touch-action:none;user-select:none}
+canvas{background:radial-gradient(ellipse at 55% 40%,#435a64,#0b1925 76%);position:fixed;inset:0;cursor:grab;width:100%;height:100%}
+aside{position:absolute;top:9%;left:6%;width:25%;pointer-events:none}
+small{color:#ffd099;font:bold 11px Arial;letter-spacing:.2em;text-transform:uppercase}
+h1{font:clamp(46px,7vw,124px)/1 Bold;margin:.18em 0;text-transform:uppercase}
+p{line-height:1.6;color:#d9e3e8;max-width:260px}
+nav,footer{position:absolute;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
+footer{bottom:4%;width:100%}nav{top:8%;right:4%;flex-direction:column;align-items:stretch}
+button{background:#122231a6;border:1px solid #cde7fd42;color:#fff6e4;border-radius:3px;padding:13px 17px;font-weight:bold;cursor:pointer}
+button:hover,button.on{color:#142432;background:#ffc980}
+#tip{font-size:12px;color:#cfdddf}
+@media(max-width:700px){aside{width:100%;top:3%}p{display:none}nav{inset:auto 2% 12%;flex-direction:row}footer{bottom:3%}button{padding:10px 8px;font-size:12px}h1{font-size:40px}}
+</style></head><body>
+<canvas id="c"></canvas><aside><small id="count"></small><h1 id="person"></h1><p id="bio"></p><p id="tip">Drag to rotate · Scroll to zoom</p></aside><nav id="people"></nav>
+<footer><button id="walk">Walk</button><button id="rest">Rest</button><button id="detail">Portrait</button><button id="back">Backpack</button><button id="full">Full body</button></footer>
+<script src="three.js"></script><script>
+const T=THREE,V=T.Vector3,{sin,cos,abs,min,max}=Math,pi=Math.PI
+function texture(f){let t=new T.TextureLoader().load(f);t.colorSpace=T.SRGBColorSpace;return t}
+</script><script src="faces.js"></script><script src="cast.js"></script><script src="morphs.js"></script><script src="lines.js"></script><script src="acting.js"></script><script>
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(36,1,.02,30),r=new T.WebGLRenderer({canvas:c,antialias:true,alpha:true})
+scene.add(new T.HemisphereLight(0xfff5ee,0xa6c8ee,1.43))
+for(let [x,y,z,v,col] of [[-3,4,4,2.06,0xffe1bf],[1,3,-2,3.5,0xffd199],[2,0,1,.56,0xc4ddff]]){
+ let sun=new T.DirectionalLight(col,v);sun.position.set(x,y,z);scene.add(sun)
+}
+let people3=names.map((_,i)=>human(i)),id=0,angle=.27,anim=0,zoom=0,dragging=false
+let descriptions=['26 · The organiser. He kept the missed call to himself.','25 · Photographer. Rohan’s sister carries his notebook up the mountain.','26 · He talks most when he’s afraid.','27 · A medical intern who could use some help herself.','52 · A guide who knows the sound of someone waiting.','The guide who raises the alarm when the friends go missing.']
+names.forEach((name,i)=>{let b=document.createElement('button');b.innerText=name;b.onclick=()=>select(i);people.append(b);scene.add(people3[i])})
+function select(i){
+ id=i;person.innerText=names[i];bio.innerText=descriptions[i];count.innerText='Cast   /   0'+(i+1)+' of 06'
+ people3.forEach((p,j)=>{p.visible=j===i;people.children[j].classList.toggle('on',p.visible)})
+}
+function size(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();r.setPixelRatio(min(1.5,devicePixelRatio,1350/innerWidth));r.setSize(innerWidth,innerHeight,false)}
+onresize=size;size();select(0)
+c.onpointerdown=e=>{dragging=e.clientX;c.setPointerCapture(e.pointerId)}
+c.onpointermove=e=>{if(dragging!==false){angle+=(e.clientX-dragging)*.012;dragging=e.clientX}}
+c.onlostpointercapture=()=>dragging=false
+c.onwheel=e=>zoom=max(0,min(1,zoom-e.deltaY*.001))
+detail.onclick=()=>{zoom=1;angle=.14;anim=0};back.onclick=()=>{zoom=.4;angle=pi};full.onclick=()=>{zoom=0;angle=.27}
+walk.onclick=()=>anim=1;rest.onclick=()=>anim=0
+function frame(ms){
+ let t=ms*.001,p=people3[id],s=p.scale.y
+ p.pose(t*6.283,anim,t);p.rotation.y=angle
+ walk.classList.toggle('on',!!anim);rest.classList.toggle('on',!anim)
+ let h=(.89+.72*zoom)*s
+ cam.position.set(0,h+.12-.096*zoom,(3.48-2.57*zoom)*s*(cam.aspect<.92?1.32:1))
+ cam.lookAt(0,h+(cam.aspect<.92?-.15:0),0)
+ r.render(scene,cam);requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script></body></html>
