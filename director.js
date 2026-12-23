@@ -154,6 +154,9 @@ function interlude(e){
  obj.meter.innerHTML='<i></i><b></b>'
  $('words').after(obj.meter)
  obj.button=btn('choices',tea?'Pour tea':fire?'Strike a spark':'Hold to wrap',kind==='wrap'?()=>{}:act)
+ obj.caption=document.createElement('span');obj.caption.className='skillCaption'
+ obj.caption.textContent=obj.button.textContent;obj.button.before(obj.caption)
+ obj.button.classList.add('skillKey');obj.button.textContent='E'
  if(kind==='wrap'){
   obj.button.onpointerdown=e=>{e.preventDefault();obj.button.setPointerCapture(e.pointerId);obj.holding=true}
   obj.button.onpointerup=releaseWrap
@@ -169,17 +172,17 @@ function act(){
  if(!o||o.done||paused||o.flash>.2||o.kind==='fall')return
  const tea=o.kind==='tea',fire=o.kind==='fire'
  if(abs(o.level-o.target)>.14){
-  $('words').textContent=tea?'Steady the kettle. Tap inside the gold band.':fire?'Wait for the gold band to strike again.':'Too loose or too tight. Aim for the gold band.'
+  $('words').textContent=tea?'Steady the kettle. Press E in the gold band.':fire?'Wait for the gold band to strike again.':'Too loose or too tight. Aim for the gold band.'
   note(130,.2,.1);return
  }
  if(tea)o.parts[o.score].material=surface(0xc37936)
  if(o.kind==='wrap')o.parts[o.score].visible=true
  o.score++;o.flash=.57;chime()
- if(fire)o.button.textContent='Feed the flame'
+ if(fire)o.caption.textContent='Feed the flame'
  o.done=o.score===(tea?3:4)
  $('words').textContent=o.done?(tea?'Three cups. Three warm hands.':fire?'The embers catch. Everyone moves closer.':'The splint holds. Meera squeezes your hand.'):o.score+' / '+(tea?3:4)+'   ·   '+(tea?'Next cup':fire?'Feed the embers':'Secure the next turn')
  if(o.done){
-  o.button.hidden=o.meter.hidden=true
+  o.caption.hidden=o.button.hidden=o.meter.hidden=true
   game.warm=min(100,game.warm+6);remember(eventNow.who+' · '+$('words').textContent)
   o.finish=o.t+(fire?3:1.65)
  }

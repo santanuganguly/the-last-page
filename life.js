@@ -61,13 +61,13 @@ function packDonkey(d){
 }
 // A stride has a planted phase and a shorter recovery. The ground targets
 // stay fixed in trail coordinates during stance. Solve the two leg links.
-function trekPose(id,path,X,heading,dt){
+function trekPose(id,path,X,heading,dt,gait){
  const p=party[id],scale=p.scale.y,{base,limbs,head,torso}=p.rig
- let state=expedition.walkers[id]??={path,X,angle:heading,phase:id*.213,blend:0}
+ let state=expedition.walkers[id]??={path,X,angle:heading,phase:gait.phase,blend:0}
  const delta=path-state.path,travel=Math.sign(delta)*hypot(delta,X-state.X)
  const reset=abs(delta)>2
  const steep=onSteps(path)
- const length=scale*(steep?1.08:1.26)*(1+.032*sin(id*7))
+ const length=scale*gait.stride*(steep?1.08:1.26)*(1+.032*sin(id*7))
  if(!reset)state.phase+=travel/length
  state.path=path;state.X=X
  state.blend+=(clamp(abs(travel)/max(.005,dt)/1.1,0,1)-state.blend)*(1-Math.exp(-11*dt))
@@ -77,7 +77,7 @@ function trekPose(id,path,X,heading,dt){
  const Y=elevation(path,true)
  p.position.y=Y
  const stride=.55,reach=length*stride*.5
- let pelvis=.916-.037*f-.017*f*cos(2*t)+.003*sin(clock*2.1+id)
+ let pelvis=.916-.037*f-.017*gait.bob*f*cos(2*t)+.003*sin(clock*2.1+id)
  const feet=limbs.map(l=>{
   const u=(state.phase+(l.s>0?.5:0))%1
   const r=(u+1)%1,k=clamp((r-stride)/(1-stride),0,1)
@@ -98,8 +98,9 @@ function trekPose(id,path,X,heading,dt){
   thigh.rotation.x=-Math.atan2(z,dy)-Math.atan2(.416*sin(knee),.412+.416*cos(knee))
   shin.rotation.x=knee
   foot.rotation.x=-thigh.rotation.x-knee+f*sin(pi*k)*(.33-.57*k)
+  arm.rotation.y=elbow.rotation.y=elbow.rotation.z=0
   const lantern=id===4&&s===1
-  arm.rotation.x=.083+.34*s*f*cos(t-.38)*(lantern?.3:1)
+  arm.rotation.x=.083+.34*gait.arms*s*f*cos(t-.38)*(lantern?.3:1)
   arm.rotation.z=s*(.108+.034*sin(t+s))
   elbow.rotation.x=lantern?-.74:-.44-.16*f*(1-s*cos(t-.56))
   hand(lantern?.03:.25+.053*sin(clock*1.9+id),.03,0,false)
@@ -242,6 +243,7 @@ function pitchFrame(dt){
 function weatherFX(t){
  if(mode!=='walk'||!expedition)return false
  const w=flakes.width,h=flakes.height
+ if(expedition.storm?.power)return blowingSnow(t,w,h,expedition.storm.power)
  const wet=['shops','jaubari','tent','wood'].includes(eventNow.task)
  const gust=.5+.5*sin(t*.91+.75*sin(t*1.46))
  if(expedition.wind)expedition.wind.value=t+.39*sin(t*1.17)

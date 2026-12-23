@@ -221,8 +221,10 @@ function startQuietScene(e){
 }
 let autoNext=null,autoDelay=0
 function show(m){
+ resetBreaks()
  restBuilder()
  if(expedition?.shower){expedition.shower.stop();expedition.shower.disconnect()}
+ if(expedition?.storm?.locked)clearSquall(expedition.storm)
  expedition=null
  if(markers.length&&eventNow?.task!=='panda'&&at===7&&scene?.fog){scene.fog.density=.022;markers=[]}
  if(take?.kind==='fall')party[1].rotation.z=0
@@ -266,7 +268,7 @@ function enterTrailPreview(){
  audio();previewing=true;game=initial();pc=story.findIndex(e=>e.type==='walk')
  eventNow=story[pc];show('walk');startWalk(eventNow)
  $('chapter').textContent='First person   /   Trail preview'
- $('hint').textContent='Walk up the steps. Move the mouse or drag to look around.'
+ $('hint').textContent='Shift to pass hikers. S to back up. B to turn around.'
 }
 function previewCast(i=0){
  audio();previewing=true;game=initial();show('film')
@@ -290,7 +292,7 @@ function home(){
  btn('actions',icon('on')+'Scene select',()=>{
   openBox('Scene select','Try a scene without changing your saved story.')
   btn('box','Meet the cast',()=>previewCast())
-  for(const [label,task] of [['Village life','shops'],['Blood pheasant','tea'],['Barking deer','wheel'],['Red panda','panda'],['Tonglu lookout','tonglu'],['Jaubari valley','jaubari'],['Pitch the tent','tent'],['Gather wood at night','wood'],['Tea break','cup'],['The fall','fall'],['Bandage Meera','wrap'],['Light the hearth','fire']]){
+  for(const [label,task] of [['Village life','shops'],['Blood pheasant','tea'],['Barking deer','wheel'],['Red panda','panda'],['Tonglu · Snowstorm','tonglu'],['Jaubari valley','jaubari'],['Pitch the tent','tent'],['Gather wood at night','wood'],['Tea break','cup'],['The fall','fall'],['Bandage Meera','wrap'],['Light the hearth','fire']]){
    btn('box',label,()=>{
     audio();game=initial();previewing=true;game.sample=true
     const hiking=['tea','wheel','panda','tent','wood','tonglu','jaubari','shops'].includes(task)
@@ -306,10 +308,11 @@ function home(){
  let checkpoint=save.chapters?.[i]
  btn('box',s+'<small>'+(i===0||checkpoint?'›':'Locked')+'</small>',()=>{game=i?structuredClone(checkpoint.game):initial();go(i?checkpoint.pc:0)}).disabled=!!i&&!checkpoint})
  btn('box','Back',closeBox)})
+ btn('actions',icon('book')+'Trail film',()=>{openBox('Trail film','Select the Episode 4 ZIP or loose frames. They play locally at one frame per second. After returning, use lookout signs on the trek for short excerpts. Reloading clears the selection.');btn('box','Choose ZIP or frames',import7);if(frames7.length)btn('box','Replay film',()=>showFilm7(0,frames7.length,'Sandakphu'));btn('box','Back',closeBox)})
  btn('actions',icon('gear')+'Settings',settings)
 }
 function settings(){
- openBox('Settings','Dialogue plays automatically. Press Space to skip a line. Choose a reply when prompted. WASD or arrows to walk in first person. Shift runs. Move the mouse to look around. R centres the view. E interacts, F toggles light, N opens the notebook. On mobile, use the thumbstick and drag elsewhere to look. Animal models from Sketchfab via Objaverse, adapted under CC BY 4.0 — Donkey 3D by Talha Riaz and Red Panda by Paleo Modelist.')
+ openBox('Settings','Dialogue plays automatically. Press Space to skip a line. Choose a reply when prompted. WASD or arrows to walk in first person. Shift runs. Move the mouse to look around. R centres the view. E interacts, F toggles light, N opens the notebook. On mobile, use the thumbstick and drag elsewhere to look. Animal models from Sketchfab via Objaverse, adapted under CC BY 4.0 — Animated Dog, Shiba Inu by quander, Donkey 3D by Talha Riaz and Red Panda by Paleo Modelist.')
  btn('box','All sound <small>'+(save.sound?'On':'Off')+'</small>',()=>{mute();settings()})
  btn('box','Character voices <small>'+(save.voice?'On':'Off')+'</small>',()=>{save.voice=!save.voice;record();settings()})
  btn('box','Resolution <small>'+['Low','High','Ultra'][save.quality]+'</small>',()=>{save.quality=(save.quality+1)%3;record();resize();settings()})
@@ -546,7 +549,7 @@ function prop(task,d){
 }
 let strideLevel=0
 function startWalk(e){
- visual='trail';prepare(e.theme);strideLevel=0;movePhase=0;dist=0;x=course(0);elapsed=0;lastStep=-1;near=false;mission.length=e.length
+ $('reverseTrail').textContent='↶ Turn around';visual='trail';prepare(e.theme);strideLevel=0;movePhase=0;dist=0;x=course(0);elapsed=0;lastStep=-1;near=false;mission.length=e.length
  $('chapter').textContent=titles[e.ch];$('task').textContent=e.who;$('hint').textContent=read(e.line);$('heat').hidden=!has(6)||game.ate
  $('cold').hidden=false;$('headlamp').hidden=false;$('mark').hidden=true
  lampOn=at===11&&!!(has(1)||game.battery);lampUI()
@@ -581,10 +584,11 @@ function update(dt){
  if(climb)dawnLevel.value=.20+.25*dist/e.length
  let lr=joy[0]+Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),forward=joy[1]+Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown)),moving=hypot(lr,forward)>.12
  let sprint=(keys.shift||hypot(...joy)>.84)&&game.stamina>8,speed=(sprint?3.24:1.72)*(climb?.73:1)*(game.stamina<=4?.54:1)*(game.warm<25?.8:1)
- if(onTimer||expedition.build)moving=false
+ if(moving&&expedition.breakTime?.auto){finishBreak(expedition,expedition.breakTime);expedition.breakTime=null}
+ if(onTimer||expedition.breakTime||expedition.build||expedition.storm?.locked)moving=false
  if(moving){
   if(onSteps(dist))speed*=.78
-  let u=dt*speed/max(1,hypot(lr,forward)),target=clamp(dist+u*(forward),0,e.length),sway=x-course(dist)+u*(lr)
+  let u=dt*speed/max(1,hypot(lr,forward)),target=clamp(dist+u*forward*(expedition.reverse?-1:1),0,e.length),sway=x-course(dist)+u*lr*(expedition.reverse?-1:1)
   x=course(target)+clamp(sway,-1.13,1.13)
   dist=target
   movePhase+=u*4.2
@@ -603,6 +607,7 @@ function update(dt){
   game.bend=(game.bend||0)+1;message(text);speakLine(text);timer=max(2.4,voiceLines[text][5]);onTimer=()=>{}
  }
  if(e.task==="panda")findBlaze()
+ stormTick(expedition.storm,dt)
  near=dist>=e.length-1.35&&!onTimer&&!expedition.stops.some(o=>o.required&&!o.used)
  $('use').hidden=!near
  $('use').textContent=previewing?'Main menu':({wood:'Deliver the wood',tent:'Leave for the forest',tonglu:'Enter Tumling',shops:'Leave the village',jaubari:'Join the others',tea:'Sit with Meera',wheel:'Turn to Meera',loop:'Reach the tree',pond:'Fetch water',flags:'Mend the line',climb:'Put the packs down'})[e.task]||'Continue  ›'
@@ -612,16 +617,7 @@ function update(dt){
  if(!ren)return
  party[0].visible=false
  groundDiscs[0].visible=false
- e.actors.forEach((id,i)=>{
-  let path=min(e.length+1.84+i*.38,dist+4.55+i*1.89+(game.apart&&id===3?2:0))
-  let offset=id===3&&game.apart?1.34:(i%2?-.83:.87)
-  if((at===8||at===4)&&path<24)offset*=.58
-  if(e.task==='tea'&&id===1){path=e.length+1.08;offset=-.86}
-  const prev=expedition.walkers[id]
-  if(prev&&abs(path-prev.path)>.001&&abs(path-prev.path)<2)path=prev.path+(path-prev.path)*(1-Math.exp(-dt*(4.6+i*.52)))
-  const bearing=Math.atan2(course(path+1)-course(path),1)
-  trekPose(id,path,course(path)+offset,pi-bearing,dt)
- })
+ e.actors.forEach((id,i)=>independentWalk(e,id,i,dt))
  strideLevel+=(Number(moving)-strideLevel)*(1-Math.exp(-dt*10))
  const turn=Math.atan2(course(dist+4)-course(dist),4)
  const climbAngle=Math.atan2(elevation(dist+4,true)-elevation(dist,true),4)
@@ -629,7 +625,7 @@ function update(dt){
  const eyeY=elevation(dist,true)+1.605+.026*sin(p*2)*strideLevel+.004*sin(clock*2.7)
  cam.fov=innerWidth<innerHeight?83:68;cam.updateProjectionMatrix()
  cam.position.set(x+sway,eyeY,-dist)
- cam.rotation.set(clamp(-.14+climbAngle*.62+pitch,-1.32,1.17),-turn-yaw,.0045*strideLevel*sin(p),'YXZ')
+ cam.rotation.set(clamp(-.14+climbAngle*.62*(expedition.reverse?-1:1)+pitch,-1.32,1.17),-turn-yaw+(expedition.reverse?pi:0),.0045*strideLevel*sin(p),'YXZ')
  swingPole(p,strideLevel)
  panorama();drawLight(false)
  if(loop){
@@ -639,16 +635,25 @@ function update(dt){
  }
  checkStops()
  pitchFrame(dt)
+ trailBreakFrame(expedition,dt,moving)
+ expedition.dog?.update(dt)
  if(game.late&&e.task==='packs')$('world').style.filter='brightness(.71)'
  ren.render(scene,cam)
 }
 function doInteract(){
- if(mode!=='walk'||paused||expedition?.build)return
+ if(mode!=='walk'||paused||expedition?.breakTime||expedition?.build)return
  const item=expedition?.now
  if(item){item.used=true;expedition.now=null;item.fn();checkStops();if(!expedition.now)$('use').hidden=true;return}
  if(near)endWalk()
 }
-$('use').onclick=doInteract
+function reverseTrailView(){
+ if(paused||mode!=='walk'||!expedition||expedition.storm?.locked||expedition.build)return
+ expedition.reverse=!expedition.reverse
+ centerLook()
+ $('reverseTrail').textContent=expedition.reverse?'↶ Face uphill':'↶ Turn around'
+}
+$('reverseTrail').onclick=reverseTrailView
+$('actionKey').onclick=doInteract
 $('heat').onclick=()=>{game.ate=true;game.stamina=100;game.warm=min(100,game.warm+13);$('heat').hidden=true;message('Biscuits · Stamina restored')}
 $('headlamp').onclick=()=>{if(has(1)||game.battery>0)toggleLamp();else message('Battery empty')}
 onkeydown=e=>{
@@ -657,13 +662,15 @@ onkeydown=e=>{
  if(paused)return
  if(take?.kind==='wrap'&&[' ','e','enter'].includes(k)){e.preventDefault();take.holding=true;return}
  if(!e.repeat&&!(document.activeElement.tagName==='BUTTON'&&k==='enter')){
-  if(k==='r'&&canLook())centerLook()
+  if(k==='b'&&mode==='walk')reverseTrailView()
+  else if(k==='r'&&canLook())centerLook()
   else if(mode==='menu'&&k==='enter')$('actions').firstChild.click()
   else if(mode!=='menu'&&k==='n'&&!timer&&!previewing)openJournal()
   else if(mode==='film'&&[' ','enter','e'].includes(k)){e.preventDefault();if(autoNext)skipLine();else $('choices').querySelector('button:not(:disabled)')?.click()}
   else if(mode==='walk'){
    if(k==='f')$('headlamp').click()
-   if(k==='e')doInteract()
+   if(k==='e'||k===' '){e.preventDefault();doInteract()}
+   if('pghtm'.includes(k))startBreak(k)
 
   }
  }

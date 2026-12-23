@@ -109,7 +109,7 @@ function groundShader(plane){
  })
  shadowAtlas.colorSpace=T.NoColorSpace
  let m=new T.MeshPhongMaterial({map:snowMap,specular:0x070809,normalMap:bump,normalScale:new T.Vector2(.65,.65),vertexColors:true})
- let earthAmount=at===6?1:at===8?.83:at===4?.46:at===7?.28:.05
+ let earthAmount=eventNow?.task==='tonglu'?.025:at===6?1:at===8?.83:at===4?.46:at===7?.28:.05
  m.onBeforeCompile=shader=>{
   shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount}
   shader.fragmentShader='uniform sampler2D earthTex,shadowsTex;uniform float earthAmount;\n'+shader.fragmentShader.replace('#include <map_fragment>',`

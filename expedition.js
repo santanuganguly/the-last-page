@@ -115,15 +115,18 @@ function tentSite(d=9.2){
 function buildExpedition(e){
  const v=expedition={locals:[],animals:[],stops:[],now:null}
  trailLife(e)
+ winterTrail(e,v)
+ mountainDog(v,e)
  const stop=(d,label,fn,required=false)=>v.stops.push({d,label,fn,required})
  const view=(d,name,caption)=>{
   const post=trailGroup('Lookout',d,-2.37)
   cyl(post,0x624026,0,.75,0,.065,1.66);board(post,name,0,1.71,.08,1.8,.41)
   stop(d,'Look out  ·  '+name,()=>{
    aimX=-1.07;aimY=.21;chime();message(caption);messageUntil=clock+6;remember(name+' · '+caption)
+   if(frames7.length)showFilm7(Math.floor(({TONGLU:.08,TUMLING:.23,JAUBARI:.37,GAIRIBAS:.52,KALIPOKHRI:.70,"BIKHEY RIDGE":.89}[name]||0)*Math.max(0,frames7.length-6)),Math.min(6,frames7.length),"Trail memories  /  Episode 4")
   })
  }
- if(at===6||at===8)grassland()
+ if(e.task!=='tonglu'&&(at===6||at===8))grassland()
  if(at===6){
   valley()
   if(e.task==='jaubari'){
@@ -186,6 +189,7 @@ function buildExpedition(e){
 function checkStops(){
  const v=expedition
  v.now=null
+ if(v.storm?.locked)return stormAction(v)
  for(const item of v.stops){
   if(item.used)continue
   if(item.required&&dist>item.d-1.5){let old=dist;dist=item.d-1.5;x+=course(dist)-course(old)}

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>The Last Page of Sandakphu · Version 6</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>The Last Page of Sandakphu · Version 9</title>
 <style>
 @font-face{font-family:Bold;src:url(font.ttf)}
 @font-face{font-family:Pen;src:url(script.ttf)}
@@ -133,18 +133,31 @@ body.cinema #sceneLabel,body.cinema #stop,body.cinema #journal,body.cinema #repl
 .skillbar b{position:absolute;width:4px;top:-6px;height:22px;background:white;box-shadow:0 0 7px black}
 @media(max-height:500px){.skillbar{margin:10px auto}body.cinema #dialog{bottom:7%}}
 @media(min-width:701px) and (max-height:550px){#stats{bottom:16%;font-size:12px}#keys{font-size:12px}#cold{bottom:16%}}
+#walk #use{pointer-events:none;display:flex;align-items:center;justify-content:center;border:0;border-radius:26px;background:#061626df;color:white;padding:0 60px 0 18px;bottom:16%;height:52px;left:50%;right:auto;transform:translateX(-50%);max-width:85vw;font:600 14px sans-serif}
+#walk #use[hidden],#use[hidden]+#actionKey{display:none}
+#walk #actionKey,#walk #breakBar button,#choices button.skillKey{border:1px solid #ffe0a3;background:#ffc67d;color:#112330;border-radius:50%;width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;font:bold 18px sans-serif;box-shadow:0 3px 10px #0005;touch-action:none}
+#walk #actionKey{position:absolute;bottom:calc(16% + 4px);left:calc(50% + var(--offset,60px))}
+#breakBar{position:absolute;right:5%;top:calc(5% + 105px)}
+#walk #breakBar button{background:#071c2de8;color:#ffd38b}
+#breakList{position:absolute;right:52px;top:0;display:flex;gap:6px;background:#041829de;padding:5px;border-radius:25px}
+#breakList[hidden],#breakBar[hidden],#choices button.skillKey[hidden]{display:none}
+#breakList button{position:relative}
+#breakList small{position:absolute;top:49px;color:white;background:#071c2de8;border-radius:6px;padding:4px;font:11px sans-serif}
+#walk #breakBar button:active,#walk #actionKey:active,#choices button.skillKey:active{transform:scale(.9);background:white;color:#102133}
+.skillCaption{color:white;pointer-events:none}
 </style></head>
 <body data-mode="menu">
 <svg style="position:absolute;width:0;height:0"><defs><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".46" numOctaves="3"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="7" intercept="-1.55"/><feFuncG type="linear" slope="7" intercept="-1.55"/><feFuncB type="linear" slope="7" intercept="-1.55"/></feComponentTransfer></filter><mask id="grain"><rect width="100%" height="100%" fill="white" filter="url(#noise)"/></mask></defs></svg>
 <div class="full" id="poster"></div><div id="vista" class="full" hidden></div><canvas id="world" class="full" hidden></canvas>
 <div class="full" id="film" hidden></div><div id="panel" hidden></div><button id="journal" aria-label="Notebook" hidden></button><canvas class="full" id="flakes"></canvas><div id="veil" class="full"></div>
-<section id="menu"><div class="caps" id="edition">Version 6 &nbsp; / &nbsp; Life on the ridge</div><div id="subtitle">The Last Page of</div><h1>SANDAKPHU</h1><div id="actions"><span role="status">Loading the game…</span></div></section>
+<section id="menu"><div class="caps" id="edition">Version 9 &nbsp; / &nbsp; Whiteout at Tonglu</div><div id="subtitle">The Last Page of</div><h1>SANDAKPHU</h1><div id="actions"><span role="status">Loading the game…</span></div></section>
 <div id="location" class="caps"><svg viewBox="0 0 48 28"><path d="M1 25 15 6l5 6 6-10 20 23H1m8-11 6 2 2-3 5 4 4-7 4 6 4-4m-20 13 6-9"/></svg>Singalila Ridge &nbsp; / &nbsp; 3,636 m</div>
 <div id="tools"><button id="sound" aria-label="Sound"></button><button id="expand" aria-label="Fullscreen"></button></div>
 <div id="sceneLabel" class="caps" hidden></div>
 <section id="dialog"  hidden><small id="speaker"></small><div id="words"></div><div id="choices"></div><button hidden id="skipLine" aria-label="Skip line" title="Skip line (Space)"><svg viewBox="0 0 24 24"><path d="M4 6l8 6-8 6m9-12 7 6-7 6"/></svg></button></section>
 <section id="walk" class="full" hidden><div id="objective"><small id="chapter"></small><div id="task"></div><div id="hint"></div></div><div id="mark"></div>
-<button id="headlamp" aria-label="Headlamp"></button><div id="keys"><kbd>W A S D</kbd> Walk &nbsp; · &nbsp; Move mouse to look · R to centre &nbsp; · &nbsp; <kbd>Shift</kbd> Run &nbsp; · &nbsp; <kbd>E</kbd> Interact &nbsp; · &nbsp; <kbd>F</kbd> Headlamp</div><button id="use"></button>
+<button id="reverseTrail" style="position:absolute;right:calc(5% + 50px);top:calc(5% + 52px);background:#05162dcc;border:1px solid #ffffff55;border-radius:22px;padding:0 12px;font-size:13px">↶ Turn around</button><button id="headlamp" aria-label="Headlamp"></button><div id="keys"><kbd>W A S D</kbd> Walk &nbsp; · &nbsp; Move mouse to look · R to centre · B to turn &nbsp; · &nbsp; <kbd>Shift</kbd> Run &nbsp; · &nbsp; <kbd>E</kbd> Interact &nbsp; · &nbsp; <kbd>F</kbd> Headlamp</div><span id="use" hidden></span><button id="actionKey" aria-label="Interact">E</button>
+<div id="breakBar"><button id="breakToggle" title="Trail activities" aria-label="Trail activities" aria-expanded="false">✦</button><div id="breakList" hidden></div></div>
 <div id="stats"></div><div id="cold"><small>Warmth</small><div id="meter"><div id="fill"></div></div><button id="heat">Eat biscuits</button></div><div id="stick"><div></div></div><div id="notice" hidden></div></section>
 <button id="replay" aria-label="Replay line" title="Replay line" hidden><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/><path d="M10 9v7l6-3.5Z" fill="currentColor" stroke="none"/></svg></button><button id="stop" aria-label="Pause" hidden></button>
 <div class="full" id="overlay" hidden><section class="box" id="box"></section></div>
@@ -155,4 +168,4 @@ window.addEventListener('load',()=>{
  }
 })
 </script>
-<script src="three.js"></script><script src="story.js"></script><script src="trail.js"></script><script src="ridge.js"></script><script src="faces.js"></script><script src="cast.js"></script><script src="morphs.js"></script><script src="lines.js"></script><script src="acting.js"></script><script src="alpine.js"></script><script src="ascent.js"></script><script src="director.js"></script><script src="expedition.js"></script><script src="animals.js"></script><script src="life.js"></script><script src="play.js"></script></body></html>
+<script src="three.js"></script><script src="story.js"></script><script src="trail.js"></script><script src="ridge.js"></script><script src="faces.js"></script><script src="cast.js"></script><script src="morphs.js"></script><script src="lines.js"></script><script src="acting.js"></script><script src="alpine.js"></script><script src="ascent.js"></script><script src="director.js"></script><script src="expedition.js"></script><script src="animals.js"></script><script src="life.js"></script><script src="dogloader.js"></script><script src="ridgewalk.js"></script><script src="play.js"></script></body></html>
