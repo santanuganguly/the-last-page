@@ -71,3 +71,6 @@ Low retains a distinct textured trail and pasture shoulders, and keeps a sparse 
 
 ### Steady walking camera
 Head-bob, lateral sway, breathing and roll now use 1% of their previous amplitudes. The eye follows a smooth stair grade with frame-rate-independent damping rather than discrete stair heights. Required interactions clamp forward movement before drawing to avoid a repeated rewind at the stop. Character animation and walking pole motion are independent. `node tests/steady-camera.cjs` verifies these bounds, actual stair profiles at 30/60/120 updates per second, both directions, teleport reset and interaction-stop behavior.
+
+### Stay on the trail while yielding
+Moving human companions and visiting hikers now share a curved, 1.05m maximum centre offset on either side of the trail. Passing, normal walking and collision recovery all obey the same corridor. They use a free inside shoulder, or wait when both sides are blocked. Player exploration is unchanged. `node tests/npc-lanes.cjs` checks curved rail segments, both edges, and crowded shoulder recovery; `node tests/yield.cjs` checks successful passage in both directions with the bounded movement.

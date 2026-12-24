@@ -148,10 +148,61 @@ function moveSolid(x,z,tx,tz,r,exclude=null,includePlayer=false,includeDog=true)
  return solveTrailMotion(trailPhysics,x,z,tx,tz,r,collisionActors(exclude,includePlayer,includeDog),c=>colliderInScene(c,scene,exclude))
 }
 
+// The path is about 2.5m wide, with a narrow curb/shoulder. Reserve
+// space for the hiker's body, backpack and railing rather than treating
+// the entire terrain as a passing lane. The player can still explore.
+const NPC_LANE_LIMIT=1.05
+function boundNPCOffset(offset,limit=NPC_LANE_LIMIT){
+ return Math.max(-limit,Math.min(limit,offset))
+}
+function boundNPCX(X,Z,centre,limit=NPC_LANE_LIMIT){
+ const base=centre(-Z)
+ return base+boundNPCOffset(X-base,limit)
+}
+function solveNPCMotion(world,x,z,tx,tz,r,centre,extra=[],active=()=>true,limit=NPC_LANE_LIMIT){
+ const bounded=(X,Z)=>({x:boundNPCX(X,Z,centre,limit),z:Z})
+ const valid=p=>{
+  if(Math.abs(p.x-centre(-p.z))>limit+1e-7)return false
+  for(const c of [...world.candidates(p.x,p.z,0,0,r),...extra]){
+   if(!active(c))continue
+   const p2=penetration(c,p.x,p.z,r)
+   if(p2&&Math.hypot(...p2)>1e-6)return false
+  }
+  return true
+ }
+ const start=bounded(x,z),target=bounded(tx,tz)
+ const tryMove=(a,b)=>solveTrailMotion(world,a.x,a.z,b.x,b.z,r,extra,active)
+ const result=tryMove(start,target)
+ if(valid(result))return result
+ // The collision solver can otherwise push an overlapping hiker through
+ // a fence or outside the trail. Retry along the inside edge, and if
+ // blocked, wait rather than climbing around the rail.
+ const edge=bounded(result.x,result.z)
+ const retry=tryMove(start,edge)
+ if(valid(retry))return retry
+ if(valid(start))return start
+ // Rare initial overlap (e.g. a scene spawns hikers next to one another):
+ // recover only to a nearby free position on the track, not over the rail.
+ const options=[]
+ for(const dz of [0,-.24,.24,-.48,.48,-.72,.72,-.96,.96]){
+  const Z=z+dz,base=centre(-Z)
+  for(const off of [0,-limit,limit,-limit*.5,limit*.5]){
+   const p={x:base+off,z:Z}
+   if(valid(p))options.push(p)
+  }
+ }
+ options.sort((a,b)=>Math.hypot(a.x-start.x,a.z-start.z)-Math.hypot(b.x-start.x,b.z-start.z))
+ return options[0]||start
+}
+function moveNPCSolid(x,z,tx,tz,r,exclude=null){
+ return solveNPCMotion(trailPhysics,x,z,tx,tz,r,course,
+  collisionActors(exclude,true),c=>colliderInScene(c,scene,exclude))
+}
+
 // Choose a polite passing lane using the player's current path offset and
 // the actual swept collision solver. Prefer the nearest free shoulder and
 // retain that choice while the player passes to prevent left/right jitter.
-function planYield(state,actorX,actorD,playerX,playerD,centre,probe,dt,allowed=true){
+function planYield(state,actorX,actorD,playerX,playerD,centre,probe,dt,allowed=true,limit=NPC_LANE_LIMIT){
  const offset=playerX-centre(playerD),base=centre(actorD),lane=base+offset
  const distance=Math.abs(actorD-playerD)
  if(!allowed||distance>3.7){state.yieldPlan=null;return null}
@@ -161,21 +212,21 @@ function planYield(state,actorX,actorD,playerX,playerD,centre,probe,dt,allowed=t
  if(!plan||Math.abs(offset-plan.playerOffset)>.5||plan.age>.65&&Math.abs(actorX-lane)<.95){
   const preferred=actorX<lane?-1:1
   const candidates=[preferred,-preferred].map(sign=>{
-   const target=base+Math.max(-2.25,Math.min(2.25,offset+sign*1.42))
+   const target=base+boundNPCOffset(offset+sign*1.42,limit)
    const reachable=probe(target)
    return {sign,target,score:Math.abs(reachable-lane)-.10*Math.abs(reachable-actorX)+(sign===preferred?.025:0)}
   }).sort((a,b)=>b.score-a.score)
   const best=candidates[0]
   plan=state.yieldPlan={sign:best.sign,playerOffset:offset,age:0}
  }
- const side=Math.max(-2.25,Math.min(2.25,offset+1.42*plan.sign))
+ const side=boundNPCOffset(offset+1.42*plan.sign,limit)
  return side
 }
 function npcYield(state,obj,d,side,dt,allow=true){
  const actorX=state.physicsReady?obj.position.x:course(d)+side
  const z=-d
  return planYield(state,actorX,d,x,dist,course,
-  target=>moveSolid(actorX,z,target,z,.43,obj,true).x,
+  target=>moveNPCSolid(actorX,z,target,z,.43,obj).x,
   dt,allow&&!expedition?.storm?.locked&&!expedition?.build&&!expedition?.breakTime)
 }
 function approachValue(value,target,maxDelta){

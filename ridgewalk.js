@@ -27,10 +27,10 @@ function independentWalk(e,id,i,dt){
   const width=(at===8||at===4)&&h.d<24?.85:1
   h.side=approachValue(h.side,yielding?yieldSide:(lane+h.drift)*width,dt*(yielding?1.65:.75))
  }else h.side=approachValue(h.side,yielding?yieldSide:-.86,dt*(yielding?1.65:.75))
- const proposedX=course(h.d)+h.side,proposedZ=-h.d
+ const proposedX=course(h.d)+boundNPCOffset(h.side),proposedZ=-h.d
  const oldX=h.physicsReady?actor.position.x:proposedX,oldZ=h.physicsReady?actor.position.z:proposedZ
- const resolved=moveSolid(oldX,oldZ,proposedX,proposedZ,.43,actor,true)
- h.d=clamp(-resolved.z,0,end);h.side=resolved.x-course(h.d)
+ const resolved=moveNPCSolid(oldX,oldZ,proposedX,proposedZ,.43,actor)
+ h.d=clamp(-resolved.z,0,end);resolved.x=course(h.d)+boundNPCOffset(resolved.x-course(-resolved.z));h.side=resolved.x-course(h.d)
  h.physicsReady=true
  if(Math.hypot(resolved.x-oldX,resolved.z-oldZ)<.01&&h.speed>.1)h.speed=Math.max(0,h.speed-dt*3)
  const d=h.d,dx=resolved.x-oldX,dz=-d-oldZ
@@ -625,10 +625,10 @@ function ridgeWeather(v,dt){
   const oldD=o.d
   o.d-=dt*pace*o.walk
   p.userData.stride=1.18*p.scale.y
-  const wantedX=course(o.d)+o.sideOffset,wantedZ=-o.d
+  const wantedX=course(o.d)+boundNPCOffset(o.sideOffset),wantedZ=-o.d
   const oldX=o.physicsReady?p.position.x:wantedX,oldZ=o.physicsReady?p.position.z:wantedZ
-  const resolved=moveSolid(oldX,oldZ,wantedX,wantedZ,.43,p,true)
-  o.d=clamp(-resolved.z,-.8,eventNow.length+1.5);o.physicsReady=true
+  const resolved=moveNPCSolid(oldX,oldZ,wantedX,wantedZ,.43,p)
+  o.d=clamp(-resolved.z,-.8,eventNow.length+1.5);resolved.x=course(o.d)+boundNPCOffset(resolved.x-course(-resolved.z));o.physicsReady=true
   o.sideOffset=resolved.x-course(o.d)
   const moved=hypot(resolved.x-oldX,resolved.z-oldZ)
   o.step+=moved*2*pi/p.userData.stride
