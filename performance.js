@@ -1,34 +1,61 @@
 // Budgets use world metres. Near foliage always survives thinning.
 const budgets = [
-  {shadow:0, radius:24, density:.32, hz:6, near:9, far:23},
-  {shadow:1024, radius:42, density:.66, hz:12, near:16, far:36},
-  {shadow:2048, radius:72, density:1, hz:24, near:25, far:56}
+  {shadow:0, radius:19, density:.20, hz:5, near:6, far:15},
+  {shadow:768, radius:34, density:.48, hz:10, near:12, far:27},
+  {shadow:2048, radius:68, density:1, hz:24, near:24, far:51}
 ]
-const budget = () => budgets[save.quality] || budgets[1]
-let resolutionScale=1, frameCount=0, frameSum=0
+let adaptiveTier=2, resolutionScale=1, frameCount=0, frameSum=0, fastWindows=0
+const renderQuality = () => Math.min(adaptiveTier, Math.max(0, Math.min(2, save.quality|0)))
+const budget = () => budgets[renderQuality()]
+function syncGraphics(){
+  if(!ren)return
+  const enabled=!!budget().shadow
+  if(ren.shadowMap.enabled!==enabled)ren.shadowMap.enabled=enabled
+  if(sunLight){
+    const oldSize=sunLight.shadow.mapSize.x
+    M3D.setupSunLight(sunLight,false,at===14)
+    if(!enabled||oldSize!==sunLight.shadow.mapSize.x){
+      sunLight.shadow.dispose();sunLight.shadow.map=null
+    }
+    ren.shadowMap.needsUpdate=true
+  }
+  resize()
+  shotKey=''
+  updateDetail(true)
+}
 function adaptFrame(seconds){
-  if(mode!=='walk'||Stream.busy||seconds<=0||seconds>.25)return
-  frameSum+=seconds
-  if(++frameCount<90)return
-  const avg=frameSum/frameCount
+  if(mode!=='walk'||Stream.busy||!Number.isFinite(seconds)||seconds<=0)return
+  // Extremely slow frames must count too, not be discarded by the controller.
+  frameSum+=Math.min(seconds,.5)
+  if(++frameCount<18&&(frameCount<4||frameSum<.9))return
+  const avg=frameSum/frameCount, before=renderQuality(), old=resolutionScale
   frameSum=frameCount=0
-  const next=clamp(resolutionScale+(avg>.038?-.1:avg<.021?.05:0),.7,1)
-  if(Math.abs(next-resolutionScale)>.001){resolutionScale=next;resize()}
+  if(avg>.045){
+    fastWindows=0
+    if(avg>.09&&before>0){adaptiveTier=before-1;resolutionScale=Math.min(.85,resolutionScale)}
+    else if(resolutionScale>.64)resolutionScale=Math.max(.64,resolutionScale-.12)
+    else if(avg>.055&&before>0){adaptiveTier=before-1;resolutionScale=.78}
+  }else if(avg<.022){
+    if(++fastWindows>=6){
+      resolutionScale=Math.min(1,resolutionScale+.04)
+      fastWindows=0
+    }
+  }else fastWindows=0
+  if(before!==renderQuality())syncGraphics()
+  else if(Math.abs(old-resolutionScale)>.001)resize()
 }
 function applyQuality(){
-  frameCount=frameSum=0
-  resolutionScale=1
-  if(ren){
-    ren.shadowMap.enabled=!!budget().shadow
-    if(sunLight){
-      sunLight.shadow.dispose()
-      sunLight.shadow.map=null
-      M3D.setupSunLight(sunLight,false,at===14)
-    }
-    resize()
-    shotKey=''
-    updateDetail(true)
-  }
+  frameCount=frameSum=fastWindows=0
+  adaptiveTier=2;resolutionScale=1
+  syncGraphics()
+}
+// Stable planar separation, including coincident centres.
+function separateCircle(x,z,ox,oz,r){
+ const dx=x-ox,dz=z-oz,d2=dx*dx+dz*dz
+ if(d2>=r*r)return null
+ if(d2<1e-8)return [ox+r,oz]
+ const k=r/Math.sqrt(d2)
+ return [ox+dx*k,oz+dz*k]
 }
 class TrailGrid {
   constructor(size){this.size=size;this.cells=new Map()}
@@ -66,7 +93,7 @@ function registerScatter(mesh,instances,opts){
     }
     mesh.count=count
     mesh.visible=count>0
-    mesh.castShadow=opts.castShadow!==false&&(!opts.foliage||save.quality===2)
+    mesh.castShadow=opts.castShadow!==false&&(!opts.foliage||renderQuality()===2)
     mesh.instanceMatrix.needsUpdate=true
     if(colors)mesh.instanceColor.needsUpdate=true
   }
@@ -116,10 +143,10 @@ function updateDetail(force=false){
 // frames at Medium while continuing to animate the characters every frame.
 let previousShadowScene, shadowPhase=0
 function updateShadows(){
-  const reuse=save.quality===1 && mode==='walk' && !Stream.busy &&
+  const reuse=renderQuality()===1 && mode==='walk' && !Stream.busy &&
     scene===previousShadowScene && !expedition?.breakTime
   ren.shadowMap.autoUpdate=!reuse
-  if(reuse)ren.shadowMap.needsUpdate=(shadowPhase++%2===0)
+  if(reuse)ren.shadowMap.needsUpdate=(shadowPhase++%3===0)
   else shadowPhase=0
   previousShadowScene=scene
 }

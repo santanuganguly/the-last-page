@@ -65,7 +65,7 @@ function buildPeaks(dark){
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.28,.36),storm*.92);
    `)
   }
-  const jump=save.quality===0?4:software||save.quality===1&&tier===0?2:1
+  const q=renderQuality(),jump=q===0?4:software||q===1?2:1
   for(let sector=0;sector<16;sector++){
    const a=sector*width/16,b=a+width/16,cols=(b-a)/jump
    let g=new T.PlaneGeometry(1,1,cols,rows/jump),p=g.attributes.position,uv=g.attributes.uv

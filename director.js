@@ -72,7 +72,7 @@ function findBlaze(){
  }else message('Step '+(m.side<0?'left  ·  A':'right  ·  D')+' toward the amber mark')
 }
 function interlude(e){
- visual='activity';prepare(e.task==='tea'?4:15)
+ visual='activity';if(!prepare(e.task==='tea'?4:15))return
  const kind=e.task,tea=kind==='tea',fire=kind==='fire',fall=kind==='fall'
  const d=fall?5:tea?10:9.08,X=course(d),y=height(X,d)
  const root=joint(decoration,'Close detail',X,y+.84,-d)

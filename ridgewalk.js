@@ -37,7 +37,7 @@ async function loadChai(){
 function mountainDog(v,e){
 
  const d=1.6
- const base=trailGroup('Chai',d,-1.08)
+ const base=trailGroup('Chai',d,1.08)
  Stream.track(loadChai().then(g=>{
   if(expedition!==v)return
   const dog=g.scene
@@ -53,7 +53,7 @@ function mountainDog(v,e){
   const c=box.getCenter(new V())
   dog.position.sub(new V(c.x,box.min.y,c.z))
   base.rotation.y=.37
-  dog.traverse(o=>{if(o.isMesh){o.userData.chapterTexture=true;o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;o.material.color.multiply(new T.Color(0xe0c5ab));o.material.roughness=.86;if(o.material.map){o.material.emissiveMap=o.material.map;o.material.emissive.setScalar(.16)}}})
+  dog.traverse(o=>{if(o.isMesh){o.userData.chapterTexture=true;o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;o.material.color.multiply(new T.Color(0xe0c5ab));o.material.roughness=.86;if(o.material.map){o.material.emissiveMap=o.material.map;o.material.emissive.setScalar(.035)}}})
   contact(base,0,0,.67,1.05)
   const bones=[]
   dog.traverse(o=>{if(/(hip|shoulder|tail_1|knee)_jnt/.test(o.name))bones.push(o)})
@@ -62,16 +62,22 @@ function mountainDog(v,e){
   const axis=new V(),inverse=new T.Quaternion(),target=new V(),player=new V()
  v.dog={base,dog,crown,nose,mixer,update(dt){
    const pet=v.pet,owner=pet&&party[pet.id],pos=base.position
-   if(abs(x-course(dist))>.52)side=x>course(dist)?-1:1
+   // Keep Chai fully ahead of the first-person camera; avoid crossing its near plane.
+   const ahead=dist+(v.reverse?-2.35:2.35),offset=x-course(dist)
+   if(abs(offset)>.85&&hypot(pos.x-x,pos.z+dist)>2.2)side=offset>0?-1:1
    if(owner)owner.localToWorld(target.set(-.23,0,pet.feed?1.07:.98))
-   else target.set(course(dist+1.55)+side*.83,0,-dist-1.55)
+   else target.set(course(ahead)+clamp(offset+side*1.05,-1.55,1.55),0,-ahead)
    if(v.build||v.storm?.locked){target.x=course(dist)-1.16;target.z=-dist+.65}
    const dx=target.x-pos.x,dz=target.z-pos.z,len=hypot(dx,dz)
    const speed=min(5.2,len*(owner?6:3.2)),f=min(1,speed*1.7)
    const u=min(1,dt*speed/max(.001,len))
    pos.x+=dx*u;pos.z+=dz*u
-   phase+=dt*min(19,speed*9)
-   pos.y=elevation(-pos.z,true)+.019+.031*f*abs(sin(phase))
+   if(!owner){
+    const clear=separateCircle(pos.x,pos.z,x,-dist,1.15)
+    if(clear){pos.x=clear[0];pos.z=clear[1]}
+   }
+   phase+=dt*min(15,speed*7)
+   pos.y=height(pos.x,-pos.z)+.015+.015*f*abs(sin(phase))
    const dest=owner?owner.position:player.set(x,0,-dist)
    const angle=len>.32?Math.atan2(dx,dz):Math.atan2(dest.x-pos.x,dest.z-pos.z)
    base.rotation.y+=Math.atan2(sin(angle-base.rotation.y),cos(angle-base.rotation.y))*min(1,dt*8)
@@ -86,7 +92,7 @@ function mountainDog(v,e){
     if(o.name.includes('tail')){o.rotation.z+=sin(clock*(pet?15:7))*(pet?.55:.25);continue}
     const step=sin(phase)*(o.name.startsWith('L')?1:-1)*(o.name.includes('shoulder')?-1:1)
     axis.set(1,0,0).applyQuaternion(base.quaternion).applyQuaternion(o.parent.getWorldQuaternion(inverse).invert())
-    o.rotateOnWorldAxis(axis,f*(o.name.includes('knee')?.4*max(0,step):.54*step))
+    o.rotateOnWorldAxis(axis,f*(o.name.includes('knee')?.24*max(0,step):.32*step))
    }
   }}
  }), 'Chai')
@@ -551,7 +557,7 @@ function ridgeWeather(v,dt){
  const t=elapsed
  v.clouds.forEach(o=>{o.visible=false})
  v.birds.forEach((g,i)=>{
-  g.visible=i<[3,6,8][save.quality]
+  g.visible=i<[2,4,8][renderQuality()]
   if(!g.visible)return
   const a=t*.213+i*.048-1.13,r=18+i*.82
   g.position.set(cam.position.x+r*sin(a),cam.position.y+3.65+1.2*sin(i*3+t*.68),cam.position.z-r*cos(a))

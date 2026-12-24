@@ -365,7 +365,7 @@ function trailPreview(){
  menu.textContent='Preparing the trail…'
  setTimeout(()=>{
   if(mode!=='menu')return
-  if(!rendererReady()){
+  if(!rendererReady(false)){
    home()
    openBox('3D unavailable','Enable hardware acceleration in your browser and reload the game. The trail requires WebGL 2.')
    btn('box','Main menu',closeBox)
@@ -385,7 +385,7 @@ function previewCast(i=0){
  const sample=['Behold.','Bags open.','It’s a word','Maps don’t','Small steps.','If we wait,']
  eventNow=story.find(e=>typeof e.line==='string'&&e.line.startsWith(sample[i]))
  focus=eventNow.who;visual='cast';shotAt=clock
- prepare(4)
+ if(!prepare(4))return
  $('journal').hidden=true
  $('sceneLabel').textContent='Cast preview   /   '+(i+1)+' of '+sample.length
  $('speaker').textContent=names[focus];$('words').textContent=eventNow.line
@@ -425,7 +425,14 @@ function settings(){
  openBox('Settings','Dialogue plays automatically. Press Space to skip a line. Choose a reply when prompted. WASD or arrows to walk in first person. Shift runs. Move the mouse to look around. R centres the view. E interacts, F toggles light, N opens the notebook. On mobile, use the thumbstick and drag elsewhere to look. Animal models from Sketchfab via Objaverse, adapted under CC BY 4.0 — Animated Dog, Shiba Inu by quander, Donkey 3D by Talha Riaz and Red Panda by Paleo Modelist.')
  btn('box','All sound <small>'+(save.sound?'On':'Off')+'</small>',()=>{mute();settings()})
  btn('box','Character voices <small>'+(save.voice?'On':'Off')+'</small>',()=>{save.voice=!save.voice;record();settings()})
- btn('box','Graphics <small>'+['Low','Medium','High'][save.quality]+'</small>',()=>{save.quality=(save.quality+1)%3;record();applyQuality();settings()})
+ const current=renderQuality()
+ const qualityHelp=document.createElement('p')
+ qualityHelp.textContent='Graphics: '+['Low','Medium','High'][save.quality]+' selected'+(current!==save.quality?' · automatically reduced to '+['Low','Medium','High'][current]:'')+'. Choose a maximum quality; the game reduces detail if frame rate drops.'
+ $('box').append(qualityHelp)
+ for(const [q,label,description] of [[0,'Low','Fastest · phones & older laptops'],[1,'Medium','Balanced detail'],[2,'High','Best visuals · capable GPUs']]){
+  const option=btn('box',label+' <small>'+description+(save.quality===q?' ✓':'')+'</small>',()=>{save.quality=q;record();applyQuality();settings()})
+  option.setAttribute('aria-pressed',String(save.quality===q))
+ }
  btn('box','Back',mode==='menu'?closeBox:pause)
 }
 function pause(){
@@ -493,7 +500,7 @@ function go(i){
   let theme=e.ch<2?4:e.ch<=3||e.ch===4&&pc<story.findIndex(s=>s.task==='loop')?7:e.ch<=7?15:e.ch<=9?7:17
   if(visual==='still')theme=7
   if(visual==='dawn')theme=17
-  prepare(theme)
+  if(!prepare(theme))return
   if(visual==='dawn'){yaw=pitch=0;shotAt=clock;beatQuiet=true;$('sceneLabel').textContent=(game.turn?'Kalipokhri ridge':'Sandakphu • 3,636 m')+' / 23 December'}
  }
  if(e.type==='sun'){
@@ -512,7 +519,7 @@ function go(i){
   fn?.()
   if(voiceLines[txt]?.[1]!==0)return advance()
   show('film');visual='cast';focus=0;shotAt=clock
-  prepare(e.ch<2?4:7)
+  if(!prepare(e.ch<2?4:7))return
   $('speaker').textContent=names[0];$('words').textContent=txt
   playDialogue(txt,advance)
  }).disabled=!!off
@@ -596,6 +603,7 @@ function prepare(theme){
   lampOn=true
   let l=new T.PointLight(0xffad5b,5,7);l.position.set(course(5)-1,height(course(5),5)+1.23,-3.8);decoration.add(l)
  }
+ return true
 }
 function positionActor(id,X,d,rot,speed=0,phase=0,sit=false){
  let p=party[id];p.visible=true;p.position.set(X,mode==="walk"?elevation(d,true):height(X,d)+.024,-d);p.rotation.y=rot
@@ -660,7 +668,7 @@ function prop(task,d){
 }
 let strideLevel=0
 function startWalk(e){
- $('reverseTrail').textContent='↶ Turn around';visual='trail';prepare(e.theme);strideLevel=0;movePhase=0;dist=0;x=course(0);elapsed=0;lastStep=-1;near=false;mission.length=e.length
+ $('reverseTrail').textContent='↶ Turn around';visual='trail';if(!prepare(e.theme))return;strideLevel=0;movePhase=0;dist=0;x=course(0);elapsed=0;lastStep=-1;near=false;mission.length=e.length
  $('chapter').textContent=titles[e.ch];$('task').textContent=e.who;$('hint').textContent=read(e.line);$('heat').hidden=!has(6)||game.ate
  $('cold').hidden=false;$('headlamp').hidden=false;$('mark').hidden=true
  lampOn=at===11&&!!(has(1)||game.battery);lampUI()
@@ -742,7 +750,7 @@ function update(dt){
  const climbAngle=Math.atan2(elevation(dist+4,true)-elevation(dist,true),4)
  const p=movePhase, sway=.034*sin(p)*strideLevel
  const eyeY=elevation(dist,true)+1.605+.026*sin(p*2)*strideLevel+.004*sin(clock*2.7)
- cam.fov=innerWidth<innerHeight?83:68;cam.updateProjectionMatrix()
+ const walkFov=innerWidth<innerHeight?83:68;if(cam.fov!==walkFov){cam.fov=walkFov;cam.updateProjectionMatrix()}
  cam.position.set(x+sway,eyeY,-dist)
  cam.rotation.set(clamp(-.14+climbAngle*.62*(expedition.reverse?-1:1)+pitch,-1.32,1.17),-turn-yaw+(expedition.reverse?pi:0),.0045*strideLevel*sin(p),'YXZ')
  swingPole(p,strideLevel)
@@ -771,11 +779,11 @@ function update(dt){
    }
   }
   // Player vs benches / shops / old man
-  const om=expedition?.oldMan
-  if(om){
-   const dx=nx-om.position.x,dz=nz-om.position.z,r=.95
-   const d2=dx*dx+dz*dz
-   if(d2<r*r&&d2>1e-6){const d=Math.sqrt(d2),push=r-d;nx+=dx/d*push;nz+=dz/d*push}
+  const collisionPos=expedition.collisionPos??=new V()
+  for(const {obj,r} of expedition.colliders||[]){
+   obj.getWorldPosition(collisionPos)
+   const hit=separateCircle(nx,nz,collisionPos.x,collisionPos.z,r+pr)
+   if(hit){nx=hit[0];nz=hit[1]}
   }
   // Gather all active characters (player + team + ridge NPCs) for character-vs-character separation
   const chars=[{x:nx,z:nz,r:.42,isPlayer:true}]
@@ -809,7 +817,9 @@ function update(dt){
    }
   }
   // Write back resolved positions
+  const xBefore=x,dBefore=dist
   x=chars[0].x;dist=clamp(-chars[0].z,0,e.length)
+  if(!expedition?.breakTime&&!expedition?.build){cam.position.x+=x-xBefore;cam.position.z-=dist-dBefore;cam.position.y+=height(x,dist)-height(xBefore,dBefore)}
   for(const c of chars){
    if(c.obj){c.obj.position.x=c.x;c.obj.position.z=c.z;c.obj.position.y=height(c.x,-c.z)}
   }
@@ -840,7 +850,7 @@ function update(dt){
  // Soft golden-hour atmospheric sun bloom (NO hard-edged fake rays!) active only during live gameplay
  const vl=$('volumetricLight')
  if(vl){
-  const showVL=mode==='walk'&&!paused&&(!$('panel')||$('panel').hidden)&&(!$('overlay')||$('overlay').hidden)&&(!$('dialog')||$('dialog').hidden)
+  const showVL=renderQuality()>0&&mode==='walk'&&!paused&&(!$('panel')||$('panel').hidden)&&(!$('overlay')||$('overlay').hidden)&&(!$('dialog')||$('dialog').hidden)
   if(!showVL){
    vl.style.display='none';vl.style.opacity='0'
   }else if(typeof sunLight!=='undefined'&&sunLight){
@@ -934,6 +944,6 @@ let roomReady=false
 home();requestAnimationFrame(tick)
 // Let the poster and menu paint before preparing the animated lodge.
 requestAnimationFrame(()=>requestAnimationFrame(()=>{
- if(!rendererReady())return
+ if(!rendererReady(false))return
  roomReady=!software && !navigator.connection?.saveData
 }))

@@ -21,11 +21,12 @@ function villager(parent,id,x,z,coat){
  const harnNode=p.getObjectByName('Harness');if(harnNode)harnNode.visible=false
  p.userData.role=p.name;p.rotation.y=-.34;p.position.set(x,.015,z)
  p.scale.multiplyScalar(1.0)
- parent.add(p);contact(parent,x,z,.92,.61);p.getObjectByName('Lamp')?.removeFromParent();equipLocal(p,id);expedition.locals.push(p)
+ parent.add(p);expedition.colliders.push({obj:p,r:.40});contact(parent,x,z,.92,.61);p.getObjectByName('Lamp')?.removeFromParent();equipLocal(p,id);expedition.locals.push(p)
 }
 function shop(d,label,offset,index){
  const h=trailGroup('Tea house',d,offset)
  h.rotation.y=-.58
+ expedition.colliders.push({obj:h,r:1.12})
  // Real textured market stall + mountain house set safely off the stair/trail corridor
  M3D.placeModel(h,'models/env/market_winter.glb',{
   name:'Stall'+index,x:.55,y:0,z:.15,height:2.95,rotY:index===1?.16:-.06,sink:.38,doubleSide:true
@@ -116,7 +117,7 @@ function buildExpedition(e){
  const srHandle=new T.Mesh(new T.BoxGeometry(.34,.025,.025),new T.MeshStandardMaterial({color:0x2b1d12,roughness:.7}));srHandle.position.set(0,.22,0)
  sr.add(srb,srRim,srd,srNeedle,srs,srK1,srK2,srAnt,srHandle);decoration.add(sr)
  window.shopRadios.push({x:obX+.28,y:obY+.5,z:obZ-.22,type:'nepal',label:'Radio Nepal'})
- const v=expedition={oldMan:om,locals:[],animals:[],stops:[],now:null}
+ const v=expedition={oldMan:om,locals:[],animals:[],stops:[],now:null,colliders:[{obj:om,r:.65}]}
  trailLife(e)
  winterTrail(e,v)
  mountainDog(v,e)
@@ -207,11 +208,13 @@ function checkStops(){
  
  v.locals.forEach((p,i)=>{
   const distance=abs(dist-(i?18:6))
-  if(distance>9&&clock-(p.userData.lastWork??-1)<1/budget().hz)return
+  p.visible=distance<=budget().radius
+  if(!p.visible)return
+  if(distance>7&&clock-(p.userData.lastWork??-1)<1/budget().hz)return
   p.userData.lastWork=clock
   workLocal(p,i,clock+i*1.17)
  })
- v.animals.forEach((p,i)=>p.userData.animate(clock+i*1.71))
+ v.animals.forEach((p,i)=>{if(clock-(p.userData.lastAnimate??-1)<1/(renderQuality()===2?24:12))return;p.userData.lastAnimate=clock;p.userData.animate(clock+i*1.71)})
  wildlifeFrame(v.wild)
 
 }

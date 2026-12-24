@@ -9,7 +9,7 @@ grid.add('left',-6.1,0)
 grid.add('right',5.9,0)
 assert.deepEqual([...grid.near(-.2,0)],['left','right'])
 const T={DynamicDrawUsage:1}
-for(const [cols,rows] of [[92,190],[184,365]]){
+for(const [cols,rows] of [[92,190],[128,256],[184,365]]){
  const index={array:new Uint32Array(cols*rows*6),setUsage(){}}
  const g={index,setDrawRange(_,count){this.count=count}}
  const update=terrainLevels(g,cols,rows)

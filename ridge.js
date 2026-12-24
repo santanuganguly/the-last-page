@@ -319,7 +319,7 @@ function buildRoom(){
  }
 }
 function lodgeFrame(ms){
- if(mode==='menu'&&!roomReady)return
+ if(mode==='menu'&&(!roomReady||renderQuality()===0)){world.hidden=true;return}
  if(!peaks){
   plank??=texture('weathered_planks.jpg')
   peaks=texture('range.png');memory=peaks.clone()

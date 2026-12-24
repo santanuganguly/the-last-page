@@ -53,7 +53,7 @@ function groundTexture(name){
 }
 function resize(){
  flakes.width=innerWidth;flakes.height=innerHeight
- if(ren){ren.setPixelRatio(resolutionScale*min(devicePixelRatio,[.55,.90,1.25][save.quality],(software?[500,mode==="menu"||at===9?1110:800,1440]:[1000,1800,2650])[save.quality]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
+ if(ren){const q=renderQuality();ren.setPixelRatio(resolutionScale*min(devicePixelRatio,[.52,.82,1.15][q],(software?[500,mode==="menu"||at===9?900:680,1200]:[850,1500,2300])[q]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
  if(fallback){world.width=innerWidth;world.height=innerHeight}
 }
 onresize=resize;resize()
@@ -80,24 +80,24 @@ function flags(d){
  o.rotation.x=-random()*.7;o.rotation.z=random()*.22;flagCloth.push(o);a=b
  }
 }
-function rendererReady(){
+function rendererReady(reportError=true){
  if(fallback)return false
  if(!ren){
  try{
  const probe=document.createElement('canvas').getContext('webgl2')
- if(!probe){Stream.fail('WebGL 2 required. Enable hardware acceleration and retry.');return false}
+ if(!probe){if(reportError)Stream.fail('WebGL 2 required. Enable hardware acceleration and retry.');return false}
  if(probe){
   const info=probe.getExtension('WEBGL_debug_renderer_info')
   software=info&&/swiftshader|llvmpipe/i.test(probe.getParameter(info.UNMASKED_RENDERER_WEBGL))
   probe.getExtension('WEBGL_lose_context')?.loseContext()
  }
- ren=new T.WebGLRenderer({canvas:world,alpha:true,antialias:!software,powerPreference:'high-performance'})
+ ren=new T.WebGLRenderer({canvas:world,alpha:true,antialias:!software&&renderQuality()===2,powerPreference:'high-performance'})
  ren.shadowMap.enabled=!!budget().shadow
  ren.shadowMap.type=T.PCFSoftShadowMap
  ren.toneMapping=T.ACESFilmicToneMapping
  ren.toneMappingExposure=1.22
  cam=new T.PerspectiveCamera(66,1,.045,100)}
- catch{Stream.fail('Unable to start WebGL 2');return false}
+ catch{if(reportError)Stream.fail('Unable to start WebGL 2');return false}
  let gl=ren.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info')
  software=info&&/swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
  resize()
@@ -133,7 +133,8 @@ function initScene(){
   sun.intensity=.34;sun.color.setHex(0x88aae0);scene.children[0].intensity=.36
  }
  let shadeSpots=objects.filter(o=>o.n===4)
- let plane=new T.PlaneGeometry(50,110,software?92:184,software?190:365),p=plane.attributes.position,colors=[],uv=plane.attributes.uv
+ const tq=renderQuality(),cols=software||tq===0?92:tq===1?128:184,rows=software||tq===0?190:tq===1?256:365
+ let plane=new T.PlaneGeometry(50,110,cols,rows),p=plane.attributes.position,colors=[],uv=plane.attributes.uv
  for(let i=0;i<p.count;i++){
  let X=p.getX(i),d=p.getY(i)+45,R=X-course(d),y=height(X,d,true)
  if(!greenTrail()){
@@ -179,12 +180,19 @@ function initScene(){
  M3D.scatterInstanced(scene,'models/env/rock_ob.glb',rockGroups.alt,{nature:true,tint:rockTint,sink:.14})
  // Two staggered boot prints at each bend lead to the next person.
  const prints=new T.MeshLambertMaterial({color:greenTrail()?0x675746:0x7588a1})
+ const printMatrices=[],printDummy=new T.Object3D()
  for(let d=.4,i=0;d<mission.length-1;d+=.66,i++){
  if(onSteps(d))continue
  let l=course(d)+.13*(i%2?1:-1)+.32*sin(.6*d)+mission.side*clamp((d-mission.length+7)/6,0,1)
- let o=mesh(new T.SphereGeometry(1,5,3),prints,l,height(l,d)+.006,d)
- o.scale.set(.058,.013,.145);o.rotation.y=-(course(d+.1)-course(d))/.1
- o.rotation.x=(height(l,d+.1)-height(l,d-.1))/.2
+ printDummy.position.set(l,height(l,d)+.006,-d)
+ printDummy.scale.set(.058,.013,.145);printDummy.rotation.y=-(course(d+.1)-course(d))/.1
+ printDummy.rotation.x=(height(l,d+.1)-height(l,d-.1))/.2
+ printDummy.updateMatrix();printMatrices.push(printDummy.matrix.clone())
+ }
+ if(printMatrices.length){
+  const batch=new T.InstancedMesh(new T.SphereGeometry(1,5,3),prints,printMatrices.length)
+  printMatrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix))
+  batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();scene.add(batch)
  }
  if(!storm&&at!==6)flags(at===17?mission.length:at===4?17:11)
  let trees=objects.filter(o=>o.n===3&&(o.d<3||o.x>course(o.d)+2||o.x<course(o.d)-8&&o.d<28)&&!(at===17&&o.d>27))

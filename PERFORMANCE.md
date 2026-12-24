@@ -33,3 +33,12 @@ The comparison uses Chromium with SwiftShader at 480 × 300, Medium, over local 
 | Chai file | 10,096,888 bytes | 1,285,128 bytes |
 
 Individual runs varied. Before the shadow adjustment, one intermediate build measured 1,350 ms median. These short software-renderer runs cannot establish 30 FPS on phones or 60 FPS on laptops. Follow up on both device classes with a network throttle, a longer walking route, voice playback and repeated chapter changes. Record sustained frame intervals and driver memory with the device profiler.
+
+
+## Trail responsiveness update
+
+Low / Medium / High are now explicit graphics choices and act as a maximum quality. New touch-device sessions default to Low. The adaptive controller counts frames longer than 250 ms, drops a quality tier on sustained severe lag, and lowers resolution progressively. Low uses cheaper terrain, fewer visible foliage instances and particles, no dynamic shadows, and no volumetric light overlay. Medium refreshes shadows every third eligible frame. Bootprints now share one instanced mesh. Existing choices and dialogue remain intact.
+
+Chai follows an offset ahead of the camera, stays outside its near-field clearance except during deliberate pet interactions, and samples surface height at the dog's actual position. The leg swing is gentler and the emissive component is reduced. Stationary donkey, village hosts and stalls have planar collision bounds. The menu stays available when WebGL initialization is unavailable; the trail still needs WebGL 2. Restart removes only the game's save key.
+
+Run `node tests/geometry.cjs` and `node tests/trail-regression.cjs` for terrain topology, adaptive quality, collision and compressed dog rig/locomotion tests. The latter decodes actual geometry and poses but omits textures and rasterization. The live cloud browser returned a WebGL 2 compatibility error; local Chromium was absent. Real-device rendering, frame rate, and the reported white-leg artifact still require visual validation on a WebGL-capable device.

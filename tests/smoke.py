@@ -28,9 +28,12 @@ with sync_playwright() as pw:
   assert not errors and not p.evaluate('Stream.busy')
   if i==1:
    assert p.evaluate("!!expedition.dog?.crown && !!expedition.dog.nose")
-   for q in [0,2,1]:
-    p.evaluate('q=>{save.quality=q;applyQuality()}',q)
+   p.evaluate('settings()')
+   for q,label in [(0,'Low'),(2,'High'),(1,'Medium')]:
+    p.locator('#box button').filter(has_text=label).click()
+    assert p.evaluate('save.quality')==q
     assert p.evaluate('ren.shadowMap.enabled')==bool(q)
+   p.evaluate('closeBox()')
    for k in 'pghctmy':
     assert p.evaluate("""k=>{
       startBreak(k)
@@ -48,5 +51,7 @@ with sync_playwright() as pw:
  p.wait_for_selector('#actions button')
  p.add_init_script("HTMLCanvasElement.prototype.getContext=new Proxy(HTMLCanvasElement.prototype.getContext,{apply:(fn,obj,args)=>args[0]==='webgl2'?null:fn.apply(obj,args)})")
  p.reload()
- p.wait_for_function("document.getElementById('loaderPct').textContent.includes('WebGL 2')")
+ p.wait_for_selector('#actions button')
+ p.get_by_role('button',name='Try the trail').click()
+ p.wait_for_function("document.getElementById('box').textContent.includes('WebGL 2')")
  print('Retry and compatibility OK')
