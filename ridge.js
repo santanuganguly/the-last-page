@@ -96,10 +96,10 @@ function groundShader(plane){
    float settled=clamp(shoulder*.94+(1.-shoulder)*fleck*.25,0.,1.);
    if(earthAmount>.7)settled*=.035;
    vec3 ice=vec3(.76,.82,.85)*(.91+.14*grain+.07*drift);
-   vec3 soil=peat*vec3(.77,.72,.64);
+   vec3 soil=max(peat,vec3(.24,.34,.18))*vec3(.88,.92,.78);
    float grit=(1.-smoothstep(.0,.47,abs(side-edge)))*(1.-fleck);
    vec3 dirty=mix(ice,vec3(.35,.34,.30),grit*.38);
-   diffuseColor.rgb=mix(soil,dirty,settled)*diffuseColor.rgb;
+   diffuseColor.rgb=mix(soil,dirty,settled)*max(diffuseColor.rgb,vec3(.72,.78,.72));
    float shade=texture2D(shadowsTex,(v+vec2(25.,45.))/vec2(50.,110.)).r;
    diffuseColor.rgb*=mix(vec3(.62,.69,.78),vec3(1.),shade);
   `)
