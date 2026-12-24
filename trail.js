@@ -79,7 +79,7 @@ function rendererReady(){
  ren.shadowMap.enabled=true
  ren.shadowMap.type=T.PCFSoftShadowMap
  ren.toneMapping=T.ACESFilmicToneMapping
- ren.toneMappingExposure=1.08
+ ren.toneMappingExposure=1.22
  cam=new T.PerspectiveCamera(66,1,.045,100)}
  catch{fallback=world.getContext('2d');resize();return}
  let gl=ren.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info')
@@ -95,9 +95,11 @@ function initScene(){
  if(scene)M3D.safeDispose(scene)
  scene=new T.Scene();flagCloth=[];smoke=null
  let storm=at>=11&&at<=15,late=at===17
- scene.fog=new T.FogExp2(storm?0x58718a:late?0xf2cfb3:0xb9ceda,storm?.058:late?.024:.026)
- scene.add(new T.HemisphereLight(storm?0x93b6db:0xd2e5ff,storm?0x455161:0x6d716a,storm?.68:1.25))
- let sun=sunLight=new T.DirectionalLight(storm?0xc4d6f0:late?0xffcfa0:0xffe4c2,storm?.62:2.65)
+ scene.fog=new T.FogExp2(storm?0x58718a:late?0xf0c592:0xdcc8ac,storm?.058:late?.022:.020)
+ scene.add(new T.HemisphereLight(storm?0x7fa4cc:0xffe2b5,storm?0x333c4a:0x4b4236,storm?.54:.92))
+ let sun=sunLight=new T.DirectionalLight(storm?0xb8d0ee:late?0xffbe70:0xffcf8f,storm?1.0:4.2)
+ const rimLight=new T.DirectionalLight(storm?0x7fa8dc:0xaecdf5,storm?.55:1.25)
+ rimLight.position.set(-18,14,-24);scene.add(rimLight)
  sunDir.set(late?-.32:-.64,late?.34:.58,late?-.88:-.42).normalize()
  sun.position.copy(sunDir).multiplyScalar(55)
  M3D.setupSunLight(sun,storm,at===14)

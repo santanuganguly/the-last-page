@@ -200,14 +200,7 @@ function ending(){return game.turn?'The Long Way Down':!game.played?'Call Whenev
 function chime(){note(880,2,.09);note(1320,2,.055,.38)}
 let waitId=0,themeAudio=null
 function wantThemeMusic(){
- if(!save.sound||paused)return false
- if(mode==='menu')return true
- if(mode!=='walk')return false
- if(typeof player!=='undefined'&&player&&!player.paused&&!player.ended)return false
- if($('dialog')&&!$('dialog').hidden)return false
- const ch=eventNow?.ch
- if(ch!==undefined&&ch>2)return false
- return true
+ return false
 }
 function playThemeMusic(){
  if(!wantThemeMusic())return
@@ -222,7 +215,98 @@ if(typeof player!=='undefined'&&player){
  player.addEventListener('play',stopThemeMusic)
  player.addEventListener('ended',()=>{if(wantThemeMusic())playThemeMusic()})
 }
-setInterval(()=>{if(wantThemeMusic())playThemeMusic();else stopThemeMusic()},250)
+setInterval(()=>{if(wantThemeMusic())playThemeMusic();else stopThemeMusic();updateShopRadios()},250)
+// Spatial Web Audio shop radios with distinct bandpass static & live Nepal news radio
+let radioCtx=null,radioSong=null,radioNepal=null,radioSongGain=null,radioNepalGain=null,radioStaticGain=null
+function initShopRadios(){
+ if(radioCtx||!window.AudioContext)return
+ try{
+  radioCtx=new (window.AudioContext||window.webkitAudioContext)()
+  const makeBus=(srcEl,freq,q)=>{
+   const src=radioCtx.createMediaElementSource(srcEl)
+   const bp=radioCtx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=freq;bp.Q.value=q
+   const g=radioCtx.createGain();g.gain.value=0
+   src.connect(bp);bp.connect(g);g.connect(radioCtx.destination)
+   return g
+  }
+  radioSong=new Audio('audio/sandakphu_theme.mp3');radioSong.loop=true;radioSong.crossOrigin='anonymous'
+  radioSongGain=makeBus(radioSong,1150,1.6)
+  radioNepal=new Audio('https://stream1.radionepal.gov.np/live/');radioNepal.crossOrigin='anonymous'
+  radioNepal.addEventListener('error',()=>{if(radioNepal.src.includes('radionepal')){radioNepal.src='https://radio-broadcast.ekantipur.com/stream';radioNepal.play().catch(()=>{})}})
+  radioNepalGain=makeBus(radioNepal,1280,1.5)
+  // Distinct subtle radio static hiss
+  const len=radioCtx.sampleRate*2,buf=radioCtx.createBuffer(1,len,radioCtx.sampleRate),ch=buf.getChannelData(0)
+  for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*.35
+  const st=radioCtx.createBufferSource();st.buffer=buf;st.loop=true
+  const sbp=radioCtx.createBiquadFilter();sbp.type='bandpass';sbp.frequency.value=2300;sbp.Q.value=.9
+  radioStaticGain=radioCtx.createGain();radioStaticGain.gain.value=0
+  st.connect(sbp);sbp.connect(radioStaticGain);radioStaticGain.connect(radioCtx.destination);st.start()
+ }catch(e){}
+}
+function updateShopRadios(){
+ const radios=window.shopRadios||[]
+ const active=save.sound&&!paused&&mode==='walk'&&radios.length>0&&!(typeof player!=='undefined'&&player&&!player.paused&&!player.ended)&&(!$('dialog')||$('dialog').hidden)
+ if(!active){
+  if(radioSongGain)radioSongGain.gain.setTargetAtTime(0,radioCtx.currentTime,.15)
+  if(radioNepalGain)radioNepalGain.gain.setTargetAtTime(0,radioCtx.currentTime,.15)
+  if(radioStaticGain)radioStaticGain.gain.setTargetAtTime(0,radioCtx.currentTime,.15)
+  return
+ }
+ initShopRadios()
+ if(!radioCtx)return
+ if(radioCtx.state==='suspended')radioCtx.resume().catch(()=>{})
+ let dSong=999,dNepal=999
+ const px=x,pz=-dist
+ for(const r of radios){
+  const d=Math.hypot(px-r.x,pz-r.z)
+  if(r.type==='song')dSong=Math.min(dSong,d);else dNepal=Math.min(dNepal,d)
+ }
+ const sVol=0
+ const nVol=dNepal<5.5?Math.pow(1-dNepal/5.5,1.5)*.42:0
+ const staticVol=nVol*.18
+ if(nVol>.01&&radioNepal&&radioNepal.paused)radioNepal.play().catch(()=>{})
+ if(radioSongGain)radioSongGain.gain.setTargetAtTime(sVol,radioCtx.currentTime,.2)
+ if(radioNepalGain)radioNepalGain.gain.setTargetAtTime(nVol,radioCtx.currentTime,.2)
+ if(radioStaticGain)radioStaticGain.gain.setTargetAtTime(staticVol,radioCtx.currentTime,.2)
+}
+// Ambient Himalayan bird chirps & occasional Chai dog bark (Web Audio, zero extra files)
+let nextBirdAt=performance.now()+4000,nextBarkAt=performance.now()+12000
+function sfxCtx(){
+ if(!save.sound||paused||mode!=='walk')return null
+ initShopRadios()
+ if(!radioCtx)return null
+ if(radioCtx.state==='suspended')radioCtx.resume().catch(()=>{})
+ return radioCtx
+}
+function playBirdChirp(){
+ const ctx=sfxCtx();if(!ctx)return
+ const t0=ctx.currentTime,notes=2+Math.floor(Math.random()*2),base=2200+Math.random()*950
+ for(let i=0;i<notes;i++){
+  const o=ctx.createOscillator(),g=ctx.createGain()
+  o.type='sine';const ts=t0+i*(.11+Math.random()*.07)
+  o.frequency.setValueAtTime(base,ts)
+  o.frequency.exponentialRampToValueAtTime(base*(1.22+Math.random()*.18),ts+.045)
+  o.frequency.exponentialRampToValueAtTime(base*.88,ts+.095)
+  g.gain.setValueAtTime(.0001,ts);g.gain.linearRampToValueAtTime(.032,ts+.018);g.gain.exponentialRampToValueAtTime(.0001,ts+.10)
+  o.connect(g);g.connect(ctx.destination);o.start(ts);o.stop(ts+.11)
+ }
+}
+let dogBarkAudio=null,dogBarkUntil=0
+function playDogBark(){
+ if(!save.sound||paused||mode!=='walk')return
+ if(!dogBarkAudio){dogBarkAudio=new Audio('audio/dog_bark.ogg');dogBarkAudio.volume=.38}
+ dogBarkAudio.currentTime=0
+ dogBarkAudio.play().catch(()=>{})
+ dogBarkUntil=performance.now()+1100
+}
+setInterval(()=>{
+ if(!save.sound||paused||mode!=='walk')return
+ if(typeof player!=='undefined'&&player&&!player.paused&&!player.ended)return
+ if($('dialog')&&!$('dialog').hidden)return
+ const now=performance.now()
+ if(now>=nextBirdAt){playBirdChirp();nextBirdAt=now+6500+Math.random()*7500}
+ if(now>=nextBarkAt){if(expedition?.dog)playDogBark();nextBarkAt=now+16000+Math.random()*16000}
+},1000)
 document.addEventListener('pointerdown',()=>{if(wantThemeMusic())playThemeMusic()},{once:true})
 function startQuietScene(e){
  beatQuiet=true
@@ -668,7 +752,106 @@ function update(dt){
  pitchFrame(dt)
  trailBreakFrame(expedition,dt,moving)
  ridgeWeather(expedition,dt)
+ // Lightweight realistic collision separation: characters vs characters, trees, rocks & structures
+ if(mode==='walk'&&!expedition?.build){
+  const px=x,pz=-dist,pr=.42
+  let nx=px,nz=pz
+  // Player vs trail trees & boulders
+  if(typeof objects!=='undefined'&&objects){
+   for(const o of objects){
+    const oz=-o.d,dx=nx-o.x,dz=nz-oz
+    if(Math.abs(dx)>6||Math.abs(dz)>6)continue
+    const or=(o.n===4?Math.max(.55,o.s*.95):.42)+pr
+    const d2=dx*dx+dz*dz
+    if(d2<or*or&&d2>1e-6){const d=Math.sqrt(d2),push=(or-d);nx+=dx/d*push;nz+=dz/d*push}
+   }
+  }
+  // Player vs benches / shops / old man
+  const om=scene.getObjectByName('StartOldMan')
+  if(om){
+   const dx=nx-om.position.x,dz=nz-om.position.z,r=.95
+   const d2=dx*dx+dz*dz
+   if(d2<r*r&&d2>1e-6){const d=Math.sqrt(d2),push=r-d;nx+=dx/d*push;nz+=dz/d*push}
+  }
+  // Gather all active characters (player + team + ridge NPCs) for character-vs-character separation
+  const chars=[{x:nx,z:nz,r:.42,isPlayer:true}]
+  for(const h of expedition?.team||[]){if(h?.p?.visible)chars.push({x:h.p.position.x,z:h.p.position.z,r:.38,obj:h.p})}
+  for(const o of expedition?.people||[]){if(o?.p?.visible)chars.push({x:o.p.position.x,z:o.p.position.z,r:.38,obj:o.p})}
+  for(let i=0;i<chars.length;i++){
+   for(let j=i+1;j<chars.length;j++){
+    const a=chars[i],b=chars[j],dx=b.x-a.x,dz=b.z-a.z,minR=a.r+b.r
+    const d2=dx*dx+dz*dz
+    if(d2<minR*minR&&d2>1e-6){
+     const d=Math.sqrt(d2),ov=(minR-d)
+     if(a.isPlayer){b.x+=dx/d*ov*.5;b.z+=dz/d*ov*.5;a.x-=dx/d*ov*.5;a.z-=dz/d*ov*.5}
+     else{a.x-=dx/d*ov*.5;a.z-=dz/d*ov*.5;b.x+=dx/d*ov*.5;b.z+=dz/d*ov*.5}
+    }
+   }
+  }
+  // Push NPCs out of trees & boulders too
+  if(typeof objects!=='undefined'&&objects){
+   for(const c of chars){
+    if(c.isPlayer)continue
+    for(const o of objects){
+     const oz=-o.d,dx=c.x-o.x,dz=c.z-oz
+     if(Math.abs(dx)>5||Math.abs(dz)>5)continue
+     const or=(o.n===4?Math.max(.5,o.s*.88):.38)+c.r
+     const d2=dx*dx+dz*dz
+     if(d2<or*or&&d2>1e-6){const d=Math.sqrt(d2),push=or-d;c.x+=dx/d*push;c.z+=dz/d*push}
+    }
+   }
+  }
+  // Write back resolved positions
+  x=chars[0].x;dist=clamp(-chars[0].z,0,e.length)
+  for(const c of chars){
+   if(c.obj){c.obj.position.x=c.x;c.obj.position.z=c.z;c.obj.position.y=height(c.x,-c.z)}
+  }
+ }
  if(game.late&&e.task==='packs')$('world').style.filter='brightness(.71)'
+ // Minimal seated idle motion for the old man listening to the radio
+ const om=scene.getObjectByName('StartOldMan')||scene.getObjectByName('BenchOldMan')
+ if(om){
+  om.rotation.z=sin(elapsed*1.05)*.012
+  if(om.rig?.head){om.rig.head.rotation.x=.05*sin(elapsed*.9);om.rig.head.rotation.y=.09*sin(elapsed*.42)}
+ }
+ // Animate Chai's mouth/jaw & head recoil in sync while barking
+ if(expedition?.dog?.base&&performance.now()<dogBarkUntil){
+  const bt=(dogBarkUntil-performance.now())/1000
+  const env=Math.max(0,Math.sin(bt*Math.PI*3.4))
+  const db=expedition.dog.base
+  db.rotation.x=-.08*env
+  db.traverse(o=>{
+   if(o.isBone&&/jaw|mouth/i.test(o.name))o.rotation.x=.42*env
+   if(o.isBone&&/head$/i.test(o.name))o.rotation.x=-.14*env
+   if(o.isMesh&&o.morphTargetDictionary&&o.morphTargetInfluences){
+    for(const [k,idx] of Object.entries(o.morphTargetDictionary)){
+     if(/jaw|mouth|open|bark/i.test(k))o.morphTargetInfluences[idx]=.75*env
+    }
+   }
+  })
+ }
+ // Soft golden-hour atmospheric sun bloom (NO hard-edged fake rays!) active only during live gameplay
+ const vl=$('volumetricLight')
+ if(vl){
+  const showVL=mode==='walk'&&!paused&&(!$('panel')||$('panel').hidden)&&(!$('overlay')||$('overlay').hidden)&&(!$('dialog')||$('dialog').hidden)
+  if(!showVL){
+   vl.style.display='none';vl.style.opacity='0'
+  }else if(typeof sunLight!=='undefined'&&sunLight){
+   const sv=sunLight.position.clone().normalize().multiplyScalar(140).add(cam.position).project(cam)
+   if(sv.z<1){
+    const sx=(sv.x*.5+.5)*100,sy=(-sv.y*.5+.5)*100
+    const dx=50-sx,dy=50-sy
+    const f1x=50+dx*.45,f1y=50+dy*.45
+    const f2x=50+dx*.82,f2y=50+dy*.82
+    vl.style.display='block'
+    vl.style.opacity=String(clamp(.72-Math.hypot(sv.x,sv.y)*.22,.08,.72))
+    vl.style.background=
+     `radial-gradient(circle at ${sx}% ${sy}%,rgba(255,244,210,.55) 0%,rgba(255,208,132,.24) 14%,rgba(255,180,98,.09) 34%,rgba(0,0,0,0) 62%),`+
+     `radial-gradient(circle at ${f1x}% ${f1y}%,rgba(255,242,200,.24) 0%,rgba(255,212,130,.06) 2%,rgba(0,0,0,0) 4.8%),`+
+     `radial-gradient(circle at ${f2x}% ${f2y}%,rgba(235,250,210,.16) 0%,rgba(0,0,0,0) 3.8%)`
+   }else{vl.style.display='none';vl.style.opacity='0'}
+  }
+ }
  ren.render(scene,cam)
 }
 function doInteract(){

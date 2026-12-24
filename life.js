@@ -271,17 +271,25 @@ function pheasant(o){
  })
  o.head=joint(p,'Head',0,.29,.12)
  o.legs=[]
+ // Find real skeleton leg bones inside pheasant.glb so legs visibly step as it walks
+ setTimeout(()=>{
+  p.traverse(b=>{
+   if(b.isBone&&/leg|thigh|foot|shin|calf/i.test(b.name))o.legs.push(b)
+  })
+ },600)
 }
 function wildlifeFrame(o,dt){
  if(!o)return
  if(o.stag)return stagFrame(o)
  if(dist>=o.d-6&&!o.start){o.start=clock;message(o.name+'  ·  On the trail')}
- let age=o.start?clock-o.start:0,u=smooth(.5,4.45,age)
+ let age=o.start?clock-o.start:0,u=smooth(.5,9.5,age)
  const x=course(o.d)-1.86+3.94*u
  o.root.position.set(x,height(x,o.d)+.01,-o.d)
  o.root.rotation.y=1.27+.3*u
  const stride=sin(pi*u)
  o.head.rotation.set(.2+.49*(1-stride)*sin(clock*2.3),-.77*(1-stride),0)
- o.legs.forEach((l,i)=>l.rotation.x=.46*stride*sin(u*(o.legs.length===2?72:32)+[0,pi,pi,0][i]))
- o.root.position.y+=.032*stride*abs(sin(u*32))
+ if(o.legs.length)o.legs.forEach((l,i)=>l.rotation.x=.48*stride*sin(u*(o.legs.length<=2?42:28)+[0,pi,pi,0][i%4]))
+ o.root.rotation.z=.09*stride*sin(u*32)
+ o.root.rotation.x=.05*stride*abs(sin(u*32))
+ o.root.position.y+=.028*stride*abs(sin(u*32))
 }

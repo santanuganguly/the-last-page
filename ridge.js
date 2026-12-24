@@ -76,8 +76,8 @@ function groundShader(plane){
   }
  })
  shadowAtlas.colorSpace=T.NoColorSpace
- let m=new T.MeshStandardMaterial({map:snowMap,roughness:.93,metalness:0,normalMap:bump,normalScale:new T.Vector2(.7,.7),vertexColors:true})
- let earthAmount=greenTrail()?1:eventNow?.task==='jaubari'?.48:.025
+ let m=new T.MeshStandardMaterial({map:snowMap,roughness:.98,metalness:0,normalMap:bump,normalScale:new T.Vector2(1.45,1.45),vertexColors:true})
+ let earthAmount=greenTrail()?.62:eventNow?.task==='jaubari'?.42:.04
  m.onBeforeCompile=shader=>{
   shader.uniforms.route={value:at};shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount}
   shader.fragmentShader='uniform sampler2D earthTex,shadowsTex;uniform float earthAmount,route;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -93,13 +93,13 @@ function groundShader(plane){
    float edge=1.04+.11*sin(v.y*.79)+.08*sin(v.y*2.13)+.24*(a-.45)+.13*(grain-.5);
    float shoulder=smoothstep(edge-.22,edge+.45,side);
    float fleck=smoothstep(.52,.71,grain*.64+a*.5);
-   float settled=clamp(shoulder*.94+(1.-shoulder)*fleck*.25,0.,1.);
-   if(earthAmount>.7)settled*=.035;
-   vec3 ice=vec3(.76,.82,.85)*(.91+.14*grain+.07*drift);
-   vec3 soil=max(peat,vec3(.24,.34,.18))*vec3(.88,.92,.78);
-   float grit=(1.-smoothstep(.0,.47,abs(side-edge)))*(1.-fleck);
-   vec3 dirty=mix(ice,vec3(.35,.34,.30),grit*.38);
-   diffuseColor.rgb=mix(soil,dirty,settled)*max(diffuseColor.rgb,vec3(.72,.78,.72));
+   float settled=clamp(shoulder*.94+(1.-shoulder)*fleck*.28,0.,1.);
+   if(earthAmount>.5)settled=clamp(settled*.72+smoothstep(.56,.78,drift*.7+a*.45)*.38,0.,1.);
+   vec3 ice=vec3(.86,.90,.94)*(.90+.14*grain+.08*drift);
+   vec3 soil=max(peat,vec3(.22,.20,.17))*vec3(.86,.80,.72)*(.82+.32*grain);
+   float grit=(1.-smoothstep(.0,.52,abs(side-edge)))*(1.-fleck);
+   vec3 dirty=mix(ice,vec3(.32,.30,.27),grit*.46);
+   diffuseColor.rgb=mix(soil,dirty,settled)*max(diffuseColor.rgb,vec3(.74,.74,.74));
    float shade=texture2D(shadowsTex,(v+vec2(25.,45.))/vec2(50.,110.)).r;
    diffuseColor.rgb*=mix(vec3(.62,.69,.78),vec3(1.),shade);
   `)

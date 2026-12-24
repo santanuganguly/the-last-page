@@ -41,7 +41,20 @@ function shop(d,label,offset,index){
  M3D.placeModel(h,'models/props/kettle.glb',{x:.82,y:.84,z:.82,height:.28,prop:true})
  M3D.placeModel(h,'models/props/lantern.glb',{x:1.95,y:.54,z:.95,height:.32,rotY:.9,prop:true,emissive:0xffa030,emissiveIntensity:.55})
  // shop sign removed per user request
- const lamp=new T.PointLight(0xffae51,5.5,7.5,1.5);lamp.position.set(.55,1.95,1.55);h.add(lamp)
+ const lamp=new T.PointLight(0xffb454,11,12,1.4);lamp.position.set(.55,2.05,1.55);h.add(lamp)
+ // shop lamp cone mesh removed per user request
+ // Vintage tabletop radio on the shop counter
+ const rGrp=new T.Group();rGrp.position.set(1.38,.92,.85);rGrp.rotation.y=-.25
+ const rBody=new T.Mesh(new T.BoxGeometry(.36,.22,.18),new T.MeshStandardMaterial({color:0x4a2e1b,roughness:.75}))
+ const rDial=new T.Mesh(new T.BoxGeometry(.22,.055,.01),new T.MeshBasicMaterial({color:0xffbe55}))
+ rDial.position.set(0,.04,.092)
+ const rSpk=new T.Mesh(new T.BoxGeometry(.22,.09,.01),new T.MeshStandardMaterial({color:0x221a12,roughness:.95}))
+ rSpk.position.set(0,-.04,.092)
+ rGrp.add(rBody,rDial,rSpk);h.add(rGrp)
+ const rx=h.position.x+1.38*Math.cos(h.rotation.y)+.85*Math.sin(h.rotation.y)
+ const rz=h.position.z-1.38*Math.sin(h.rotation.y)+.85*Math.cos(h.rotation.y)
+ window.shopRadios=window.shopRadios||[]
+ window.shopRadios.push({x:rx,y:h.position.y+1.0,z:rz,type:'nepal',label:'Radio Nepal'})
 }
 function grassland(){
  const ferns=[],bushes=[]
@@ -84,6 +97,25 @@ function tentSite(d=9.2){
  return {pieces,l,t}
 }
 function buildExpedition(e){
+ window.shopRadios=[]
+ // Place the old man on a bench listening to Nepali news right at the start of the trail
+ const obX=course(4.5)+2.6,obY=height(obX,4.5),obZ=-4.5
+ M3D.placeModel(decoration,'models/props/bench.glb',{name:'StartBench',x:obX,y:obY,z:obZ,height:.82,rotY:-1.25,prop:true,sink:.1})
+ const om=human(10,'Shopkeeper');om.name='StartOldMan';om.position.set(obX-.15,obY,obZ+.12);om.rotation.y=-1.25
+ if(om.pose)om.pose(0,0,0,true)
+ decoration.add(om)
+ const sr=new T.Group();sr.position.set(obX-.16,obY+.44,obZ+.56);sr.rotation.y=-1.25;sr.scale.setScalar(.62)
+ const srb=new T.Mesh(new T.BoxGeometry(.54,.34,.26),new T.MeshStandardMaterial({color:0x6b3e22,roughness:.62}))
+ const srRim=new T.Mesh(new T.BoxGeometry(.50,.30,.02),new T.MeshStandardMaterial({color:0xd8c39a,roughness:.55}));srRim.position.set(0,0,.132)
+ const srd=new T.Mesh(new T.BoxGeometry(.42,.085,.015),new T.MeshBasicMaterial({color:0xffcf6e}));srd.position.set(0,.08,.142)
+ const srNeedle=new T.Mesh(new T.BoxGeometry(.015,.085,.018),new T.MeshBasicMaterial({color:0xcc2222}));srNeedle.position.set(-.06,.08,.145)
+ const srs=new T.Mesh(new T.CylinderGeometry(.095,.095,.016,18),new T.MeshStandardMaterial({color:0x221a12,roughness:.92}));srs.rotation.x=Math.PI/2;srs.position.set(-.10,-.055,.142)
+ const srK1=new T.Mesh(new T.CylinderGeometry(.032,.032,.035,12),new T.MeshStandardMaterial({color:0xc9a86a,metalness:.55,roughness:.35}));srK1.rotation.x=Math.PI/2;srK1.position.set(.10,-.055,.148)
+ const srK2=srK1.clone();srK2.position.set(.19,-.055,.148)
+ const srAnt=new T.Mesh(new T.CylinderGeometry(.008,.012,.68,8),new T.MeshStandardMaterial({color:0xd8dde5,metalness:.85,roughness:.25}));srAnt.position.set(.21,.46,-.04);srAnt.rotation.z=-.24
+ const srHandle=new T.Mesh(new T.BoxGeometry(.34,.025,.025),new T.MeshStandardMaterial({color:0x2b1d12,roughness:.7}));srHandle.position.set(0,.22,0)
+ sr.add(srb,srRim,srd,srNeedle,srs,srK1,srK2,srAnt,srHandle);decoration.add(sr)
+ window.shopRadios.push({x:obX+.28,y:obY+.5,z:obZ-.22,type:'nepal',label:'Radio Nepal'})
  const v=expedition={locals:[],animals:[],stops:[],now:null}
  trailLife(e)
  winterTrail(e,v)
@@ -210,46 +242,5 @@ function valley(){
   {x:115,y:-9,z:-205,sx:8.8,sy:9.0,sz:8.8,rotY:5.1},
  ]
  M3D.scatterInstanced(decoration,'models/env/snow_mountain.glb',snowPeaks,{castShadow:false,receiveShadow:false})
- if(greenTrail()){
-  // Stylized lush blade grass tufts along both sides of the stone trail (single InstancedMesh)
-  const gPos=[],gCol=[],gIdx=[]
-  const blades=[[0,0,0,0,.048,.58,.08],[.09,.04,-.06,.7,.044,.48,.11],[-.08,.02,.05,-1.1,.046,.52,.09],[.03,-.07,.04,1.9,.042,.42,.07]]
-  let vi=0
-  for(const [bx,bz,rot,bend,bw,bh,lean] of blades){
-   const cx=Math.cos(rot),sz=Math.sin(rot)
-   const addV=(lx,ly,lz,r,g,b)=>{gPos.push(bx+lx*cx-lz*sz,ly,bz+lx*sz+lz*cx);gCol.push(r,g,b)}
-   addV(-bw,0,0,.18,.31,.08);addV(bw,0,0,.18,.31,.08)
-   addV(-bw*.55,bh*.52,lean*.4,.36,.58,.16);addV(bw*.55,bh*.52,lean*.4,.36,.58,.16)
-   addV(0,bh,lean+bend*.04,.58,.78,.28)
-   gIdx.push(vi,vi+1,vi+2,vi+1,vi+3,vi+2,vi+2,vi+3,vi+4)
-   vi+=5
-  }
-  const gGeo=new T.BufferGeometry()
-  gGeo.setAttribute('position',new T.Float32BufferAttribute(gPos,3))
-  gGeo.setAttribute('color',new T.Float32BufferAttribute(gCol,3))
-  gGeo.setIndex(gIdx);gGeo.computeVertexNormals()
-  const gMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0,side:T.DoubleSide})
-  const count=software?650:1400
-  const grass=new T.InstancedMesh(gGeo,gMat,count)
-  grass.castShadow=false;grass.receiveShadow=true
-  const dm=new T.Object3D(),tint=new T.Color()
-  const maxD=Math.min(180,Math.max(70,e?.length||90))
-  for(let i=0;i<count;i++){
-   const side=i%2===0?-1:1
-   const r1=abs(sin(i*12.9898+78.233)),r2=abs(sin(i*93.9898+19.133)),r3=abs(sin(i*41.713+3.91))
-   const d=r1*maxD
-   const off=side*(1.28+Math.pow(r2,1.55)*6.4)
-   const gx=course(d)+off,gy=height(gx,d)-.04
-   dm.position.set(gx,gy,-d)
-   dm.rotation.set((r3-.5)*.22,r2*6.28,(r1-.5)*.24)
-   const sy=.75+r3*.85,sx=.85+r2*.55
-   dm.scale.set(sx,sy,sx);dm.updateMatrix()
-   grass.setMatrixAt(i,dm.matrix)
-   tint.setHSL(.24+(r3-.5)*.06,.45+r2*.18,.42+r1*.16)
-   grass.setColorAt(i,tint)
-  }
-  grass.instanceMatrix.needsUpdate=true
-  if(grass.instanceColor)grass.instanceColor.needsUpdate=true
-  decoration.add(grass)
- }
+ // Procedural blade grass removed per user request in favor of rough rocky snow-dusted terrain
 }
