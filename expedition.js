@@ -229,7 +229,7 @@ function valley(){
   gGeo.setAttribute('color',new T.Float32BufferAttribute(gCol,3))
   gGeo.setIndex(gIdx);gGeo.computeVertexNormals()
   const gMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0,side:T.DoubleSide})
-  const count=software?900:2200
+  const count=software?650:1400
   const grass=new T.InstancedMesh(gGeo,gMat,count)
   grass.castShadow=false;grass.receiveShadow=true
   const dm=new T.Object3D(),tint=new T.Color()

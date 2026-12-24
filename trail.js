@@ -38,7 +38,7 @@ function texture(f,normal=false){
 const snowMap=texture('snow.jpg'),bump=texture('normal.jpg',true),rockMap=texture('rock.jpg')
 function resize(){
  flakes.width=innerWidth;flakes.height=innerHeight
- if(ren){ren.setPixelRatio(min(devicePixelRatio,[.58,.95,1.35][save.quality],(software?[500,mode==="menu"||at===9?1110:800,1440]:[1000,1800,2650])[save.quality]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
+ if(ren){ren.setPixelRatio(min(devicePixelRatio,[.55,.90,1.25][save.quality],(software?[500,mode==="menu"||at===9?1110:800,1440]:[1000,1800,2650])[save.quality]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
  if(fallback){world.width=innerWidth;world.height=innerHeight}
 }
 onresize=resize;resize()
