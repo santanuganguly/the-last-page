@@ -45,7 +45,7 @@ function addForest(trees,snowfall){
   buckets[k].push({x:X,y,z:-d,sx:h*(.92+random()*.18),sy:h,sz:h*(.92+random()*.18),rotY:random()*6.28})
  }
  for(const [url,list] of Object.entries(buckets)){
-  if(list.length)M3D.scatterInstanced(scene,url,list,{foliage:true,nature:true,sink:.04,tint:snowfall&&url.includes('cedar')?0xb7c9db:snowfall&&url.includes('spruce')?0xc8d9ea:null})
+  if(list.length)M3D.scatterInstanced(scene,url,list,{foliage:true,nature:true,canopy:true,sink:.04,tint:snowfall&&url.includes('cedar')?0xb7c9db:snowfall&&url.includes('spruce')?0xc8d9ea:null})
  }
 }
 function floorCover(){
@@ -83,10 +83,11 @@ function groundShader(plane){
  })
  shadowAtlas.colorSpace=T.NoColorSpace
  let m=new T.MeshStandardMaterial({map:snowMap,roughness:.98,metalness:0,normalMap:bump,normalScale:new T.Vector2(1.45,1.45),vertexColors:true})
- let earthAmount=greenTrail()?.62:eventNow?.task==='jaubari'?.42:.04
+ const pasture=eventNow?.task==='jaubari'
+ let earthAmount=greenTrail()?.62:pasture?.42:.04
  m.onBeforeCompile=shader=>{
-  shader.uniforms.route={value:at};shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount}
-  shader.fragmentShader='uniform sampler2D earthTex,shadowsTex;uniform float earthAmount,route;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.uniforms.route={value:at};shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount};shader.uniforms.pasture={value:pasture?1:0}
+  shader.fragmentShader='uniform sampler2D earthTex,shadowsTex;uniform float earthAmount,route,pasture;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    vec2 v=vMapUv*3.;
    vec3 peat=texture2D(earthTex,vMapUv*1.18).rgb;
@@ -105,14 +106,37 @@ function groundShader(plane){
    vec3 soil=max(peat,vec3(.22,.20,.17))*vec3(.86,.80,.72)*(.82+.32*grain);
    float grit=(1.-smoothstep(.0,.52,abs(side-edge)))*(1.-fleck);
    vec3 dirty=mix(ice,vec3(.32,.30,.27),grit*.46);
-   diffuseColor.rgb=mix(soil,dirty,settled)*max(diffuseColor.rgb,vec3(.74,.74,.74));
+   // The border trail is an open pasture, not an uninterrupted snowfield.
+   vec3 meadow=mix(soil,peat*vec3(.66,.92,.48)+vec3(.07,.12,.025),shoulder);
+   diffuseColor.rgb=mix(mix(soil,dirty,settled),meadow,pasture)*max(diffuseColor.rgb,vec3(.74,.74,.74));
    float shade=texture2D(shadowsTex,(v+vec2(25.,45.))/vec2(50.,110.)).r;
    diffuseColor.rgb*=mix(vec3(.62,.69,.78),vec3(1.),shade);
   `)
  }
  // Low trades ground shader complexity (normal map and multiple samples)
  // for crisp screen-space resolution. Character materials are unchanged.
- const low=new T.MeshLambertMaterial({map:greenTrail()?earth:snowMap,vertexColors:true,color:0xffffff})
+ // Keep the path and shoulder contrast in Low, using only two texture
+ // reads, no normal map, shadow atlas, or multi-frequency noise.
+ const low=new T.MeshLambertMaterial({map:snowMap,vertexColors:true,color:0xffffff})
+ low.onBeforeCompile=shader=>{
+  shader.uniforms.earthTex={value:earth}
+  shader.uniforms.route={value:at}
+  shader.uniforms.green={value:greenTrail()?1:0}
+  shader.uniforms.pasture={value:pasture?1:0}
+  shader.fragmentShader='uniform sampler2D earthTex;uniform float route,green,pasture;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   vec2 v=vMapUv*3.;
+   vec3 peat=texture2D(earthTex,vMapUv*1.18).rgb;
+   float centre=2.7*sin(v.y*.129+route)+1.15*sin(v.y*.23);
+   float side=abs(v.x-centre);
+   float edge=1.12+.12*sin(v.y*.79)+.065*sin(v.y*2.13);
+   float shoulder=smoothstep(edge-.16,edge+.62,side);
+   vec3 soil=max(peat,vec3(.18,.15,.11))*vec3(.86,.80,.72);
+   vec3 meadow=mix(soil,peat*vec3(.66,.92,.48)+vec3(.07,.12,.025),shoulder);
+   vec3 frost=mix(soil,diffuseColor.rgb,shoulder*(1.-green*.58));
+   diffuseColor.rgb=mix(frost,meadow,pasture);
+  `)
+ }
  const floorMesh=mesh(plane,m,0,0,0)
  terrainMaterials={mesh:floorMesh,low,full:m};applyTerrainQuality()
  floorMesh.receiveShadow=true;floorMesh.castShadow=false

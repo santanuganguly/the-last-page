@@ -66,16 +66,29 @@ function buildPeaks(dark){
    `)
   }
   const q=renderQuality(),jump=q===0?4:software||q===1?2:1
+  // Radial samples govern the profile of steep slopes. Keep twice as many
+  // on Low to avoid tall, stretched cliff faces while thinning angular detail.
+  const radialJump=Math.min(2,jump)
   for(let sector=0;sector<16;sector++){
    const a=sector*width/16,b=a+width/16,cols=(b-a)/jump
-   let g=new T.PlaneGeometry(1,1,cols,rows/jump),p=g.attributes.position,uv=g.attributes.uv
+   let g=new T.PlaneGeometry(1,1,cols,rows/radialJump),p=g.attributes.position,uv=g.attributes.uv,n=g.attributes.normal
+   const point=(u,v,out)=>{
+    const r=r0+(r1-r0)*v/rows,angle=2*pi*u/width
+    return out.set(r*sin(angle),sample[v*width+((u%width+width)%width)]/90,-r*cos(angle))
+   }
+   const left=new V(),right=new V(),inside=new V(),outside=new V(),normal=new V()
    for(let i=0;i<p.count;i++){
-    const u=a+(i%(cols+1))*jump,v=Math.floor(i/(cols+1))*jump
+    const u=a+(i%(cols+1))*jump,v=Math.floor(i/(cols+1))*radialJump
     let r=r0+(r1-r0)*v/rows,angle=2*pi*u/width
     p.setXYZ(i,r*sin(angle),sample[v*width+(u%width)]/90,-r*cos(angle))
     uv.setXY(i,u/width,1-v/rows)
+    // Use the same adjacent height samples on either side of a tile seam.
+    // This avoids the vertical lighting stripes caused by per-tile normals.
+    point(u-jump,v,left);point(u+jump,v,right)
+    point(u,max(0,v-radialJump),inside);point(u,min(rows,v+radialJump),outside)
+    normal.crossVectors(right.sub(left),outside.sub(inside)).normalize()
+    n.setXYZ(i,normal.x,normal.y,normal.z)
    }
-   g.computeVertexNormals()
    const tile=mesh(g,mat,0,0,20)
    tile.rotation.y=at===17?0:at===4?-.04:at===6?(eventNow.task==='tonglu'?-.62:1.34):at===8?-.28:.38
    tile.name=['Glacial summit','Far ridge','Valley spur'][tier]

@@ -1,8 +1,8 @@
 // Budgets use world metres. Near foliage always survives thinning.
 const budgets = [
-  {shadow:0, radius:19, density:.15, hz:5, near:5, far:13},
-  {shadow:768, radius:33, density:.42, hz:10, near:10, far:24},
-  {shadow:2048, radius:68, density:1, hz:24, near:24, far:51}
+  {shadow:0, radius:25, density:.36, forestRadius:84, forestDensity:.33, hz:5, near:9, far:20},
+  {shadow:768, radius:42, density:.68, forestRadius:100, forestDensity:.68, hz:10, near:12, far:30},
+  {shadow:2048, radius:76, density:1, forestRadius:135, forestDensity:1, hz:24, near:24, far:51}
 ]
 let adaptiveTier=2, resolutionScale=1, frameCount=0, frameSum=0, fastWindows=0
 const renderQuality = () => Math.min(adaptiveTier, Math.max(0, Math.min(2, save.quality|0)))
@@ -85,6 +85,18 @@ class TrailGrid {
 }
 const obstacles=new TrailGrid(6)
 let detailBatches=[], floorLOD, lastDetailX=Infinity,lastDetailZ=Infinity
+// Keep the silhouette of the forest and the forest-edge destination even
+// when the phone cannot afford all the nearby ground cover.
+function scatterVisible(item,i,cx,cz,opts,q){
+ const d2=(item.x-cx)**2+(item.z-cz)**2
+ const sample=((i+1)*.618034)%1
+ if(opts.canopy){
+  if(d2<=18*18)return true
+  return d2<=q.forestRadius*q.forestRadius&&sample<=q.forestDensity
+ }
+ if(d2>q.radius*q.radius)return false
+ return !opts.foliage||d2<=12*12||sample<=q.density
+}
 function registerScatter(mesh,instances,opts){
   if(!opts.nature&&!opts.foliage)return
   // Preserve the full bounding sphere and original transforms for return journeys.
@@ -94,9 +106,8 @@ function registerScatter(mesh,instances,opts){
     const q=budget()
     let count=0
     for(let i=0;i<instances.length;i++){
-      const item=instances[i], d2=(item.x-cx)**2+(item.z-cz)**2
-      if(d2>q.radius*q.radius)continue
-      if(opts.foliage&&d2>100&&((i+1)*.618034)%1>q.density)continue
+      const item=instances[i]
+      if(!scatterVisible(item,i,cx,cz,opts,q))continue
       mesh.instanceMatrix.array.set(source.subarray(16*i,16*i+16),16*count)
       if(colors)mesh.instanceColor.array.set(colors.subarray(i*3,i*3+3),count*3)
       count++
@@ -107,7 +118,7 @@ function registerScatter(mesh,instances,opts){
     mesh.instanceMatrix.needsUpdate=true
     if(colors)mesh.instanceColor.needsUpdate=true
   }
-  detailBatches.push(update)
+  detailBatches.push({mesh,update})
   update(cam.position.x,cam.position.z)
 }
 // Stitch adjacent rows using their actual column positions. All levels share
@@ -146,7 +157,12 @@ function updateDetail(force=false){
   if(!force&&Math.abs(x-lastDetailX)<2&&Math.abs(z-lastDetailZ)<2)return
   lastDetailX=x;lastDetailZ=z
   floorLOD?.(x,z)
-  for(const update of detailBatches)update(x,z)
+  detailBatches=detailBatches.filter(({mesh,update})=>{
+  // Decorations are replaced between scenes even when the terrain is reused.
+  let owner=mesh;while(owner.parent)owner=owner.parent
+  if(owner!==scene)return false
+  update(x,z);return true
+ })
 }
 
 // Keep the first shadow pass of each shot. Reuse it on alternate walking

@@ -65,3 +65,6 @@ The phone resolution controller now keeps at least 1.1 render pixels per CSS pix
 Moving companions and visiting hikers now predict the player's trail lane, sample both shoulders using swept collision, choose a reachable passing side, slow down and turn to step sideways rather than clipping or holding the player in place. They hold their passing lane until the player has crossed and gradually return to their previous lane. Solid collisions still apply throughout.
 
 `node tests/yield.cjs` exercises forward and reverse passing, blocked shoulder selection, stable yield state and the sharp pixel floor across phone orientations; the existing dog, touch, terrain and actual-model collision tests also pass. Real-device visual quality and frame pacing remain to be checked.
+
+### Mobile scenery completeness
+Low retains a distinct textured trail and pasture shoulders, and keeps a sparse distant forest silhouette while still culling small ground cover. It uses two ground texture reads, no ground normal map or shadow-atlas sampling. Mountain tiles retain more radial samples and share normals along sector boundaries. Detached decoration batches are removed from the update loop. `node tests/scenery.cjs` checks distant forest retention, nearby cover, stale batches, and mountain tile seams.

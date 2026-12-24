@@ -243,7 +243,7 @@ function valley(){
   let h=4.5+abs(sin(7.1*i))*4.5
   vTrees.push({x:p.getX(ix),y:p.getY(ix)-.2,z:p.getZ(ix),sx:h*.95,sy:h,sz:h*.95,rotY:i*2.3})
  }
- M3D.scatterInstanced(decoration,'models/env/fir_tree.glb',vTrees,{foliage:true,nature:true,castShadow:false,receiveShadow:true})
+ M3D.scatterInstanced(decoration,'models/env/fir_tree.glb',vTrees,{foliage:true,nature:true,canopy:true,castShadow:false,receiveShadow:true})
  const snowPeaks=[
   {x:-110,y:-8,z:-215,sx:9.5,sy:9.5,sz:9.5,rotY:.4},
   {x:-38,y:-6,z:-235,sx:10.5,sy:10.8,sz:10.5,rotY:1.9},
