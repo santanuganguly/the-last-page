@@ -60,7 +60,7 @@ function packDonkey(d){
 function trekPose(id,path,X,heading,dt,gait){
  const p=party[id],scale=p.scale.y,{base,limbs,head,torso}=p.rig
  let state=expedition.walkers[id]??={path,X,angle:heading,phase:gait.phase,blend:0}
- const delta=path-state.path,travel=Math.sign(delta)*hypot(delta,X-state.X)
+ const delta=path-state.path,travel=(Math.sign(delta)||1)*hypot(delta,X-state.X)
  const reset=abs(delta)>2||abs(X-state.X)>2
  const steep=onSteps(path)
  const length=scale*gait.stride*(steep?1.08:1.26)*(1+.032*sin(id*7))
@@ -227,7 +227,7 @@ function weatherFX(t){
  const amount=eventNow.task==='jaubari'?smooth(0,12,dist):1
  snow.strokeStyle='rgba(190,220,241,.33)';snow.lineWidth=.92
  snow.beginPath()
- for(let i=0;i<430*amount;i++){
+ for(let i=0;i<430*amount*[.30,.6,1][renderQuality()];i++){
   let [a,b,r]=particles[i],l=(4+14*r)*h/730
   let x=(a+t*.21+.059*gust)%1*w,y=(b+t*(.61+.53*r))%1*h
   snow.moveTo(x,y);snow.lineTo(x+l*(.24+.59*gust),y+l)

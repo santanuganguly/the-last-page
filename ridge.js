@@ -65,7 +65,12 @@ function floorCover(){
  M3D.scatterInstanced(scene,'models/env/bush_0ad.glb',bushes,{foliage:true,tint:greenTrail()?0x8da66e:0xa8bac7,castShadow:true})
  M3D.scatterInstanced(scene,'models/env/rock_gray.glb',stones,{nature:true,tint:greenTrail()?0x8b8e80:0xc5d2de,castShadow:false})
 }
+let terrainMaterials
+function applyTerrainQuality(){
+ if(terrainMaterials)terrainMaterials.mesh.material=renderQuality()===0?terrainMaterials.low:terrainMaterials.full
+}
 function groundShader(plane){
+ if(terrainMaterials){terrainMaterials.low.dispose();terrainMaterials.full.dispose();terrainMaterials=null}
  if(shadowAtlas)shadowAtlas.dispose()
  shadowAtlas=paint(512,1024,c=>{
   c.fillStyle='white';c.fillRect(0,0,512,1024);c.scale(512/50,1024/110);c.translate(25,65)
@@ -105,7 +110,11 @@ function groundShader(plane){
    diffuseColor.rgb*=mix(vec3(.62,.69,.78),vec3(1.),shade);
   `)
  }
+ // Low trades ground shader complexity (normal map and multiple samples)
+ // for crisp screen-space resolution. Character materials are unchanged.
+ const low=new T.MeshLambertMaterial({map:greenTrail()?earth:snowMap,vertexColors:true,color:0xffffff})
  const floorMesh=mesh(plane,m,0,0,0)
+ terrainMaterials={mesh:floorMesh,low,full:m};applyTerrainQuality()
  floorMesh.receiveShadow=true;floorMesh.castShadow=false
 }
 function lodges(){

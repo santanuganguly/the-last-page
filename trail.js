@@ -55,9 +55,7 @@ function resize(){
  flakes.width=innerWidth;flakes.height=innerHeight
  if(ren){
   const q=renderQuality(),mobile=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
-  const targetPixels=mobile?[180000,420000,850000][q]:[450000,950000,2100000][q]
-  const maxEdge=software?[500,680,1200][q]:mobile?[780,1150,1600][q]:[950,1600,2300][q]
-  ren.setPixelRatio(resolutionScale*min(devicePixelRatio,[.58,.86,1.2][q],maxEdge/max(innerWidth,innerHeight),Math.sqrt(targetPixels/max(1,innerWidth*innerHeight))))
+  ren.setPixelRatio(sharpPixelRatio(innerWidth,innerHeight,devicePixelRatio,mobile,software,q,resolutionScale))
   ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()
  }
  if(fallback){world.width=innerWidth;world.height=innerHeight}

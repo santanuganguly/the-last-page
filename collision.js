@@ -147,3 +147,37 @@ function collisionActors(exclude=null,includePlayer=false,includeDog=true){
 function moveSolid(x,z,tx,tz,r,exclude=null,includePlayer=false,includeDog=true){
  return solveTrailMotion(trailPhysics,x,z,tx,tz,r,collisionActors(exclude,includePlayer,includeDog),c=>colliderInScene(c,scene,exclude))
 }
+
+// Choose a polite passing lane using the player's current path offset and
+// the actual swept collision solver. Prefer the nearest free shoulder and
+// retain that choice while the player passes to prevent left/right jitter.
+function planYield(state,actorX,actorD,playerX,playerD,centre,probe,dt,allowed=true){
+ const offset=playerX-centre(playerD),base=centre(actorD),lane=base+offset
+ const distance=Math.abs(actorD-playerD)
+ if(!allowed||distance>3.7){state.yieldPlan=null;return null}
+ let plan=state.yieldPlan
+ if(!plan&&Math.abs(actorX-lane)>1.15)return null
+ if(plan)plan.age+=dt
+ if(!plan||Math.abs(offset-plan.playerOffset)>.5||plan.age>.65&&Math.abs(actorX-lane)<.95){
+  const preferred=actorX<lane?-1:1
+  const candidates=[preferred,-preferred].map(sign=>{
+   const target=base+Math.max(-2.25,Math.min(2.25,offset+sign*1.42))
+   const reachable=probe(target)
+   return {sign,target,score:Math.abs(reachable-lane)-.10*Math.abs(reachable-actorX)+(sign===preferred?.025:0)}
+  }).sort((a,b)=>b.score-a.score)
+  const best=candidates[0]
+  plan=state.yieldPlan={sign:best.sign,playerOffset:offset,age:0}
+ }
+ const side=Math.max(-2.25,Math.min(2.25,offset+1.42*plan.sign))
+ return side
+}
+function npcYield(state,obj,d,side,dt,allow=true){
+ const actorX=state.physicsReady?obj.position.x:course(d)+side
+ const z=-d
+ return planYield(state,actorX,d,x,dist,course,
+  target=>moveSolid(actorX,z,target,z,.43,obj,true).x,
+  dt,allow&&!expedition?.storm?.locked&&!expedition?.build&&!expedition?.breakTime)
+}
+function approachValue(value,target,maxDelta){
+ return value+Math.max(-maxDelta,Math.min(maxDelta,target-value))
+}

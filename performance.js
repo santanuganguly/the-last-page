@@ -1,12 +1,20 @@
 // Budgets use world metres. Near foliage always survives thinning.
 const budgets = [
-  {shadow:0, radius:19, density:.20, hz:5, near:6, far:15},
-  {shadow:768, radius:34, density:.48, hz:10, near:12, far:27},
+  {shadow:0, radius:19, density:.15, hz:5, near:5, far:13},
+  {shadow:768, radius:33, density:.42, hz:10, near:10, far:24},
   {shadow:2048, radius:68, density:1, hz:24, near:24, far:51}
 ]
 let adaptiveTier=2, resolutionScale=1, frameCount=0, frameSum=0, fastWindows=0
 const renderQuality = () => Math.min(adaptiveTier, Math.max(0, Math.min(2, save.quality|0)))
 const budget = () => budgets[renderQuality()]
+function sharpPixelRatio(width,height,dpr,mobile,software,q,scale=1){
+ const area=Math.max(1,width*height)
+ const target=mobile?[420000,700000,1100000][q]:[550000,1000000,2200000][q]
+ const longEdge=software?[720,900,1300][q]:mobile?[1000,1400,1800][q]:[1100,1700,2400][q]
+ const chosen=scale*Math.min(dpr,[1,1.25,1.55][q],longEdge/Math.max(width,height),Math.sqrt(target/area))
+ const floor=Math.min(dpr,mobile?1.1:.85)
+ return Math.max(floor,chosen)
+}
 function syncGraphics(){
   if(!ren)return
   const enabled=!!budget().shadow
@@ -19,6 +27,7 @@ function syncGraphics(){
     }
     ren.shadowMap.needsUpdate=true
   }
+  if(typeof applyTerrainQuality==='function')applyTerrainQuality()
   resize()
   shotKey=''
   updateDetail(true)
@@ -32,9 +41,10 @@ function adaptFrame(seconds){
   frameSum=frameCount=0
   if(avg>.045){
     fastWindows=0
-    if(avg>.09&&before>0){adaptiveTier=before-1;resolutionScale=Math.min(.85,resolutionScale)}
-    else if(resolutionScale>.64)resolutionScale=Math.max(.64,resolutionScale-.12)
-    else if(avg>.055&&before>0){adaptiveTier=before-1;resolutionScale=.78}
+    // Drop scene complexity before reducing clarity. The renderer enforces a
+    // full CSS-pixel floor on phones, so nearby people remain legible.
+    if(before>0&&avg>.045){adaptiveTier=before-1;resolutionScale=1}
+    else if(resolutionScale>.92)resolutionScale=Math.max(.92,resolutionScale-.04)
   }else if(avg<.022){
     if(++fastWindows>=6){
       resolutionScale=Math.min(1,resolutionScale+.04)

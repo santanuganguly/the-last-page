@@ -429,7 +429,7 @@ function settings(){
  const qualityHelp=document.createElement('p')
  qualityHelp.textContent='Graphics: '+['Low','Medium','High'][save.quality]+' selected'+(current!==save.quality?' · automatically reduced to '+['Low','Medium','High'][current]:'')+'. Choose a maximum quality; the game reduces detail if frame rate drops.'
  $('box').append(qualityHelp)
- for(const [q,label,description] of [[0,'Low','Fastest · phones & older laptops'],[1,'Medium','Balanced detail'],[2,'High','Best visuals · capable GPUs']]){
+ for(const [q,label,description] of [[0,'Low','Sharp characters · simpler surroundings'],[1,'Medium','Balanced detail'],[2,'High','Best visuals · capable GPUs']]){
   const option=btn('box',label+' <small>'+description+(save.quality===q?' ✓':'')+'</small>',()=>{save.quality=q;record();applyQuality();settings()})
   option.setAttribute('aria-pressed',String(save.quality===q))
  }
