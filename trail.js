@@ -73,7 +73,7 @@ function pole(a,b,r,mat){
 }
 function flags(d){
  let y=height(course(d),d),mat=new T.MeshLambertMaterial({color:0x4d3727}),x=course(d)
- for(let sign of [-1,1])pole(new V(x+sign*3.2,y-1,-d),new V(x+sign*3.3,y+3.3,-d),.059,mat)
+ for(let sign of [-1,1]){pole(new V(x+sign*3.2,y-1,-d),new V(x+sign*3.3,y+3.3,-d),.059,mat);trailPhysics.add(circleCollider(x+sign*3.2,-d,.10,scene))}
  let a=new V(x-3.3,y+3.3,-d)
  for(let j=1;j<=23;j++){
  let b=new V(x-3.3+6.6*j/23,y+3.3-.57*sin(j*pi/23),-d)
@@ -122,6 +122,7 @@ function initScene(){
   M3D.releaseScenery()
  }
  detailBatches=[];lastDetailX=Infinity
+ trailPhysics.clear()
  scene=new T.Scene();flagCloth=[];smoke=null
  let storm=at>=11&&at<=15,late=at===17
  scene.fog=new T.FogExp2(storm?0x58718a:late?0xf0c592:0xdcc8ac,storm?.058:late?.022:.020)
@@ -172,6 +173,7 @@ function initScene(){
   if(n!==4)continue
   const y=height(X,d)-(s>1.0?.58:.36)*s
   const entry={x:X,y,z:-d,sx:s*1.25,sy:s*.92,sz:s*1.12,rotY:random()*6.28}
+  trailPhysics.add(circleCollider(X,-d,max(.25,s*.72)))
   if(s>1.5)rockGroups.big.push(entry)
   else if(s>1.0)rockGroups.large.push(entry)
   else if(s>0.6)rockGroups.med.push(entry)

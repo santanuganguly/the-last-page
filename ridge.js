@@ -41,6 +41,7 @@ function addForest(trees,snowfall){
   let {x:X,d,s}=o,y=height(X,d)-.28
   const k=keys[(i*7+Math.floor(abs(X*3+d)))%keys.length]
   const h=max(3.6,s*(k.includes('sapling')?.72:k.includes('cedar')?.96:k.includes('birch')?.84:1.05))
+  trailPhysics.add(circleCollider(X,-d,max(.17,min(.48,h*.045)),scene))
   buckets[k].push({x:X,y,z:-d,sx:h*(.92+random()*.18),sy:h,sz:h*(.92+random()*.18),rotY:random()*6.28})
  }
  for(const [url,list] of Object.entries(buckets)){
@@ -144,6 +145,7 @@ function lodges(){
  }
  if(fenceList.length)M3D.scatterInstanced(scene,'models/props/fence.glb',fenceList,{prop:true,sink:.06})
  let d=at===4?5:at>=11?33:at===6?53:at===8?33:7,X=course(d)+(at===4?-2.45:2.4),y=height(X,d)
+ trailPhysics.add(circleCollider(X,-d,.13,scene))
  box(X,y+.81,-d,.14,2.44,.155,0x735137)
  box(X,y+1.68,-d,1.84,.52,.11,0x402d1f);box(X,y+1.96,-d,1.87,.063,.17,0xf2f8ff,plain)
  let label=paint(640,160,c=>{

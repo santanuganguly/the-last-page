@@ -26,7 +26,7 @@ function villager(parent,id,x,z,coat){
 function shop(d,label,offset,index){
  const h=trailGroup('Tea house',d,offset)
  h.rotation.y=-.58
- expedition.colliders.push({obj:h,r:1.12})
+
  // Real textured market stall + mountain house set safely off the stair/trail corridor
  M3D.placeModel(h,'models/env/market_winter.glb',{
   name:'Stall'+index,x:.55,y:0,z:.15,height:2.95,rotY:index===1?.16:-.06,sink:.38,doubleSide:true
@@ -124,6 +124,7 @@ function buildExpedition(e){
  const stop=(d,label,fn,required=false)=>v.stops.push({d,label,fn,required})
  const view=(d,name,caption)=>{
   const post=trailGroup('Lookout',d,-2.37)
+  trailPhysics.add(circleCollider(post.position.x,post.position.z,.12,post))
   cyl(post,0x624026,0,.75,0,.065,1.66);board(post,name,0,1.71,.08,1.8,.41)
   stop(d,'Look out  ·  '+name,()=>{
    aimX=-1.07;aimY=.21;chime();message(caption);messageUntil=clock+6;remember(name+' · '+caption)

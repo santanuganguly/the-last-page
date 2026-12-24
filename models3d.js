@@ -284,6 +284,7 @@ const M3D = (() => {
       }
       holder.add(model);
       holder.updateMatrixWorld(true);
+      if(typeof registerSolidModel==='function')registerSolidModel(holder,url,asset,s,model);
       if (opts.onLoad) opts.onLoad(holder, model, asset, s);
     }),url);
 
@@ -297,6 +298,7 @@ const M3D = (() => {
     const targetScene = typeof scene !== 'undefined' ? scene : null;
     trackAsset(load(url, opts).then(asset => {
       if (!parent.parent && parent !== targetScene) return;
+      if(typeof registerFenceSolids==='function')registerFenceSolids(parent,url,instances,asset,opts);
       // Compute normalization so bottom center is at (0,0,0) with height = 1 (or raw if opts.rawScale)
       const { box, size, center } = asset;
       const normScale = opts.rawScale ? 1 : 1 / Math.max(size.y, 1e-4);

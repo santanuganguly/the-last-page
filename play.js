@@ -563,6 +563,7 @@ function prepare(theme){
  for(let p of party){p.visible=false;scene.add(p)}
  if(decoration){
   decoration.removeFromParent()
+  trailPhysics.prune(c=>colliderAttached(c,scene))
   M3D.safeDispose(decoration)
  }
  decoration=new T.Group();scene.add(decoration)
@@ -607,7 +608,7 @@ function prepare(theme){
  return true
 }
 function positionActor(id,X,d,rot,speed=0,phase=0,sit=false){
- let p=party[id];p.visible=true;p.position.set(X,mode==="walk"?elevation(d,true):height(X,d)+.024,-d);p.rotation.y=rot
+ let p=party[id];p.visible=true;p.position.set(X,height(X,d)+(mode==="walk"?0:.024),-d);p.rotation.y=rot
  if(p.userData?.setAction&&mode!=='film'&&!expedition?.breakTime&&!expedition?.team?.some(h=>h?.action?.id===id))p.userData.setAction(sit?'sit':null)
  p.pose(phase,speed,clock,sit)
  let disc=groundDiscs[id]
@@ -711,8 +712,9 @@ function update(dt){
   if(onSteps(dist))speed*=.78
   let u=dt*speed/max(1,hypot(lr,forward)),target=clamp(dist+u*forward*(expedition.reverse?-1:1),0,e.length),sway=x-course(dist)+u*lr*(expedition.reverse?-1:1)
   const oldX=x,oldD=dist
-  x=course(target)+clamp(sway,-22,22)
-  dist=target
+  const proposedX=course(target)+clamp(sway,-22,22)
+  const resolved=moveSolid(x,-dist,proposedX,-target,.42)
+  x=resolved.x;dist=clamp(-resolved.z,0,e.length)
   const travel=hypot(x-oldX,dist-oldD)
   moving=travel>0
   movePhase+=travel*4.2
@@ -750,7 +752,7 @@ function update(dt){
  const turn=Math.atan2(course(dist+4)-course(dist),4)
  const climbAngle=Math.atan2(elevation(dist+4,true)-elevation(dist,true),4)
  const p=movePhase, sway=.034*sin(p)*strideLevel
- const eyeY=elevation(dist,true)+1.605+.026*sin(p*2)*strideLevel+.004*sin(clock*2.7)
+ const eyeY=height(x,dist)+1.605+.026*sin(p*2)*strideLevel+.004*sin(clock*2.7)
  const walkFov=innerWidth<innerHeight?78:68;if(cam.fov!==walkFov){cam.fov=walkFov;cam.updateProjectionMatrix()}
  cam.position.set(x+sway,eyeY,-dist)
  cam.rotation.set(clamp(-.14+climbAngle*.62*(expedition.reverse?-1:1)+pitch,-1.32,1.17),-turn-yaw+(expedition.reverse?pi:0),.0045*strideLevel*sin(p),'YXZ')
@@ -765,66 +767,6 @@ function update(dt){
  pitchFrame(dt)
  trailBreakFrame(expedition,dt,moving)
  ridgeWeather(expedition,dt)
- // Lightweight realistic collision separation: characters vs characters, trees, rocks & structures
- if(mode==='walk'&&!expedition?.build){
-  const px=x,pz=-dist,pr=.42
-  let nx=px,nz=pz
-  // Player vs trail trees & boulders
-  if(typeof objects!=='undefined'&&objects){
-   for(const o of obstacles.near(nx,nz)){
-    const oz=-o.d,dx=nx-o.x,dz=nz-oz
-    if(Math.abs(dx)>6||Math.abs(dz)>6)continue
-    const or=(o.n===4?Math.max(.55,o.s*.95):.42)+pr
-    const d2=dx*dx+dz*dz
-    if(d2<or*or&&d2>1e-6){const d=Math.sqrt(d2),push=(or-d);nx+=dx/d*push;nz+=dz/d*push}
-   }
-  }
-  // Player vs benches / shops / old man
-  const collisionPos=expedition.collisionPos??=new V()
-  for(const {obj,r} of expedition.colliders||[]){
-   obj.getWorldPosition(collisionPos)
-   const hit=separateCircle(nx,nz,collisionPos.x,collisionPos.z,r+pr)
-   if(hit){nx=hit[0];nz=hit[1]}
-  }
-  // Gather all active characters (player + team + ridge NPCs) for character-vs-character separation
-  const chars=[{x:nx,z:nz,r:.42,isPlayer:true}]
-  for(const h of expedition?.team||[]){if(h?.p?.visible)chars.push({x:h.p.position.x,z:h.p.position.z,r:.38,obj:h.p})}
-  for(const o of expedition?.people||[]){if(o?.p?.visible)chars.push({x:o.p.position.x,z:o.p.position.z,r:.38,obj:o.p})}
-  const actors=new TrailGrid(1.5)
-  chars.forEach((c,i)=>actors.add(i,c.x,c.z))
-  for(let i=0;i<chars.length;i++){
-   for(const j of actors.near(chars[i].x,chars[i].z)){
-    if(j<=i)continue
-    const a=chars[i],b=chars[j],dx=b.x-a.x,dz=b.z-a.z,minR=a.r+b.r
-    const d2=dx*dx+dz*dz
-    if(d2<minR*minR&&d2>1e-6){
-     const d=Math.sqrt(d2),ov=(minR-d)
-     if(a.isPlayer){b.x+=dx/d*ov*.5;b.z+=dz/d*ov*.5;a.x-=dx/d*ov*.5;a.z-=dz/d*ov*.5}
-     else{a.x-=dx/d*ov*.5;a.z-=dz/d*ov*.5;b.x+=dx/d*ov*.5;b.z+=dz/d*ov*.5}
-    }
-   }
-  }
-  // Push NPCs out of trees & boulders too
-  if(typeof objects!=='undefined'&&objects){
-   for(const c of chars){
-    if(c.isPlayer)continue
-    for(const o of obstacles.near(c.x,c.z)){
-     const oz=-o.d,dx=c.x-o.x,dz=c.z-oz
-     if(Math.abs(dx)>5||Math.abs(dz)>5)continue
-     const or=(o.n===4?Math.max(.5,o.s*.88):.38)+c.r
-     const d2=dx*dx+dz*dz
-     if(d2<or*or&&d2>1e-6){const d=Math.sqrt(d2),push=or-d;c.x+=dx/d*push;c.z+=dz/d*push}
-    }
-   }
-  }
-  // Write back resolved positions
-  const xBefore=x,dBefore=dist
-  x=chars[0].x;dist=clamp(-chars[0].z,0,e.length)
-  if(!expedition?.breakTime&&!expedition?.build){cam.position.x+=x-xBefore;cam.position.z-=dist-dBefore;cam.position.y+=height(x,dist)-height(xBefore,dBefore)}
-  for(const c of chars){
-   if(c.obj){c.obj.position.x=c.x;c.obj.position.z=c.z;c.obj.position.y=height(c.x,-c.z)}
-  }
- }
  if(game.late&&e.task==='packs')$('world').style.filter='brightness(.71)'
  // Minimal seated idle motion for the old man listening to the radio (cached lookup)
  const om=expedition?.oldMan

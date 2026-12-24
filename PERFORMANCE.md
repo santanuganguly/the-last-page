@@ -50,3 +50,10 @@ The original quantized GPU-skinned Chai drawable is hidden. A normal metre-scale
 Touch layout is safe-area aware in portrait and landscape. Independent pointer capture permits movement with the left joystick and simultaneous swipe-to-look, with a separate Run toggle and recenter button, plus cancellation/orientation reset. The scene's aspect ratio is preserved and mobile rendering is capped by total pixel count as well as maximum long edge. Distant trekkers update at budgeted frame rates. The scene selector, story, voice and saved progress remain intact.
 
 `node tests/mobile-controls.cjs` exercises both 390×844 and 844×390 touch coordinate systems. `node tests/trail-regression.cjs` checks real decoded model poses, the hidden source mesh, bounded proxy output, and numerical agreement against Three.js skinning. A real device is still needed for visual and FPS confirmation.
+
+
+## Lightweight trail collision controller
+
+The walking controller now sweeps a player disc continuously against a spatial grid of static collision shapes and a small set of moving actor discs, including a wall-sliding contact response. Buildings, market stalls, trucks, donkeys, crates, benches and tents receive their rotated footprints once when the actual model loads; fence segments, visible rocks, tree trunks and posts register simple static shapes. Moving companions and hikers resolve their own swept motions against each other and the player rather than pushing halfway through. Ground height and the camera use the resolved position. Scripted gestures and campsite actions retain their existing controls. Collision cost is independent of render resolution; the static grid only examines nearby shapes.
+
+Run `node tests/collision.cjs` and `node tests/collision-models.cjs` for sprint tunnelling prevention, rotated footprints sampled from actual house, market, donkey and truck GLBs, corner sliding, start-overlap recovery, NPC spacing and broad-phase checks. Existing mobile and dog regressions also remain part of the test pass. These are geometry/controller tests without rendered WebGL; check on a real phone for visual contact and frame pacing.

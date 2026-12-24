@@ -22,10 +22,16 @@ function independentWalk(e,id,i,dt){
   const width=(at===8||at===4)&&h.d<24?.85:1
   h.side+=((lane+h.drift)*width-h.side)*min(1,dt*h.speed*.78)
  }else h.side=-.86
- const d=h.d,angle=pi-Math.atan2(course(d+1)-course(d),1)
  const actor=party[id]
  h.p=actor
- actor.position.set(course(d)+h.side,elevation(d,true),-d)
+ const proposedX=course(h.d)+h.side,proposedZ=-h.d
+ const oldX=h.physicsReady?actor.position.x:proposedX,oldZ=h.physicsReady?actor.position.z:proposedZ
+ const resolved=moveSolid(oldX,oldZ,proposedX,proposedZ,.43,actor,true)
+ h.d=clamp(-resolved.z,0,end);h.side=resolved.x-course(h.d)
+ h.physicsReady=true
+ if(Math.hypot(resolved.x-oldX,resolved.z-oldZ)<.01&&h.speed>.1)h.speed=Math.max(0,h.speed-dt*3)
+ const d=h.d,angle=pi-Math.atan2(course(d+1)-course(d),1)
+ actor.position.set(resolved.x,height(resolved.x,d),-d)
  actor.rotation.y=v.walkers[id]?.angle??angle
  companionBreak(v,h,id,i,dt,fixed)
  const distance=abs(d-dist)
@@ -146,7 +152,10 @@ function mountainDog(v,e){
    const dx=target.x-pos.x,dz=target.z-pos.z,len=hypot(dx,dz)
    const speed=min(5.2,len*(owner?6:3.2)),f=min(1,speed*1.7)
    const u=min(1,dt*speed/max(.001,len))
-   pos.x+=dx*u;pos.z+=dz*u
+   if(!owner&&typeof moveSolid==='function'){
+    const resolved=moveSolid(pos.x,pos.z,pos.x+dx*u,pos.z+dz*u,.30,base,true,false)
+    pos.x=resolved.x;pos.z=resolved.z
+   }else{pos.x+=dx*u;pos.z+=dz*u}
    if(!owner){
     const clear=separateCircle(pos.x,pos.z,x,-dist,1.15)
     if(clear){pos.x=clear[0];pos.z=clear[1]}
@@ -311,6 +320,7 @@ function winterTrail(e,v){
   })
   const wl=new T.PointLight(0xffb45c,6,9,1.5);wl.position.set(-2.5,2.2,0);g.add(wl)
   const pole=trailGroup('Power line',d,2.75)
+  trailPhysics.add(circleCollider(pole.position.x,pole.position.z,.12,pole))
   cyl(pole,0x514641,0,2,0,.068,5)
   block3(pole,0x514641,0,4.35,0,1.35,.09,.09)
   wires.push(pole.position)
@@ -653,9 +663,13 @@ function ridgeWeather(v,dt){
   const oldD=o.d
   o.d-=dt*pace*o.walk
   p.userData.stride=1.18*p.scale.y
-  o.step+=hypot(o.d-oldD,course(o.d)-course(oldD))*2*pi/p.userData.stride
-  const X=course(o.d)+side*1.06
-  p.position.set(X,elevation(o.d,true),-o.d)
+  const wantedX=course(o.d)+side*1.06,wantedZ=-o.d
+  const oldX=o.physicsReady?p.position.x:wantedX,oldZ=o.physicsReady?p.position.z:wantedZ
+  const resolved=moveSolid(oldX,oldZ,wantedX,wantedZ,.43,p,true)
+  o.d=clamp(-resolved.z,-.8,eventNow.length+1.5);o.physicsReady=true
+  o.step+=hypot(resolved.x-oldX,resolved.z-oldZ)*2*pi/p.userData.stride
+  const X=resolved.x
+  p.position.set(X,height(X,o.d),-o.d)
   o.shadow.position.copy(p.position);o.shadow.position.y+=.023;o.shadow.rotation.x=-pi/2
   const direction=greet?Math.atan2(x-X,o.d-dist):Math.atan2(course(o.d-1)-course(o.d),1)
   p.rotation.y+=Math.atan2(sin(direction-p.rotation.y),cos(direction-p.rotation.y))*min(1,dt*5)

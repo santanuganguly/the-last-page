@@ -41,7 +41,7 @@ function animalModel(parent,name){
 function packDonkey(d){
  const p=trailGroup('Pack donkey',d,-1.67)
  p.rotation.y=.84
- expedition.colliders.push({obj:p,r:.70})
+
  // Real textured Rocketbox donkey with smooth wool saddle blanket, beveled leather panniers & belly girth
  // baked directly inside models/animals/donkey.glb as 'SaddleGear' weighted to donkey Spine1!
  const animal=M3D.placeModel(p,'models/posed/12_donkey_with_panniers.glb',{
@@ -73,7 +73,7 @@ function trekPose(id,path,X,heading,dt,gait){
  const a=state.angle,f=state.blend,t=state.phase*2*pi
  if(!gait.action)pole10(p,t,f)
  positionActor(id,X,path,a,f,t)
- p.position.y=elevation(path,true)
+ p.position.y=height(X,path)
  p.rig.head.rotation.set(-.03+.03*sin(clock*1.1+id),.12*sin(clock*.85+id*2),0)
 
 }
