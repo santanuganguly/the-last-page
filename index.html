@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>The Last Page of Sandakphu · Version 12</title>
 <style>
-@font-face{font-family:Bold;src:url(font.ttf)}
-@font-face{font-family:Pen;src:url(script.ttf)}
+@font-face{font-family:Bold;font-display:swap;src:url(font.ttf)}
+@font-face{font-family:Pen;font-display:swap;src:url(script.ttf)}
 *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
 :root{--gold:#ffc779;--milk:#fcf6e9;--s: min(1vw,1.78vh)}
 body{margin:0;background:#061221;color:var(--milk);font:16px Arial,sans-serif;overflow:hidden;touch-action:none}
@@ -10,7 +10,7 @@ button:focus-visible{outline:1px solid var(--gold);outline-offset:4px}button:hov
 svg{width:1.4em;height:1.4em;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 [hidden]{display:none!important}
 .full{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-#poster{background:url(range.png) 55% center/cover}
+#poster{background:url(poster.webp) 55% center/cover}
 #film{overflow:hidden;background:black}
 #still{width:max(100vw,177.78vh);height:max(56.25vw,100vh);position:absolute;left:50%;top:50%;translate:-50% -50%;background-size:201.3% 202%;background-repeat:no-repeat}
 #vista{background:url(range.png) center top/cover}
@@ -148,32 +148,12 @@ body.cinema #sceneLabel,body.cinema #stop,body.cinema #journal,body.cinema #repl
 @media(max-width:480px){#breakList{display:grid;grid-template-columns:repeat(3,44px);row-gap:27px;padding-bottom:26px}}
 </style></head>
 <body data-mode="menu">
-<div id="loaderOverlay" style="position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 42%,#102542 0%,#06101e 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f3efe6;font-family:system-ui,-apple-system,sans-serif;transition:opacity .45s ease;">
+<div id="loaderOverlay" hidden role="status" aria-live="polite" style="position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 42%,#102542 0%,#06101e 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f3efe6;font-family:system-ui,-apple-system,sans-serif;transition:opacity .45s ease;">
   <div style="width:46px;height:46px;border:3px solid rgba(255,255,255,.18);border-top-color:#f6c468;border-radius:50%;animation:spinLoader .85s linear infinite;margin-bottom:16px;"></div>
   <div style="letter-spacing:.2em;font-size:12px;text-transform:uppercase;opacity:.85;margin-bottom:10px;">Loading Sandakphu <span id="loaderPct">0%</span></div>
-  <div style="width:240px;height:5px;background:rgba(255,255,255,.14);border-radius:5px;overflow:hidden;"><div id="loaderBar" style="width:8%;height:100%;background:linear-gradient(90deg,#f6c468,#ffdca0);transition:width .2s ease;"></div></div>
-</div>
+  <div style="width:240px;height:5px;background:rgba(255,255,255,.14);border-radius:5px;overflow:hidden;"><div id="loaderBar" style="width:0%;height:100%;background:linear-gradient(90deg,#f6c468,#ffdca0);transition:width .2s ease;"></div></div>
+<button hidden id="retryLoad" style="margin:20px;padding:12px 24px">Retry</button></div>
 <style>@keyframes spinLoader{to{transform:rotate(360deg)}}</style>
-<script>
-(function(){
-  const ov=document.getElementById('loaderOverlay'),bar=document.getElementById('loaderBar'),pct=document.getElementById('loaderPct');
-  let done=false;
-  const setP=(v)=>{const n=Math.max(5,Math.min(100,Math.round(v)));if(bar)bar.style.width=n+'%';if(pct)pct.textContent=n+'%';};
-  const hide=()=>{if(done)return;done=true;setP(100);setTimeout(()=>{if(ov){ov.style.opacity='0';setTimeout(()=>ov.remove(),480);}},260);};
-  // Preload critical first-part assets in priority order so the opening scene appears instantly at 100%
-  const priority=[
-    'models/anims/male.glb','models/anims/female.glb',
-    'models/chars/arjun.glb','models/chars/shopkeeper.glb','models/chars/dawa.glb',
-    'models/props/bench.glb','models/env/market_winter.glb','models/env/house_stone.glb',
-    'models/env/snow_mountain.glb','audio/dog_bark.ogg'
-  ];
-  let loaded=0;
-  const step=()=>{loaded++;setP(loaded/priority.length*100);if(loaded>=priority.length)hide();};
-  Promise.all(priority.map(u=>fetch(u).then(r=>r.arrayBuffer()).catch(()=>null).finally(step)));
-  // Safety timeout so slow networks never stall on the loader
-  setTimeout(hide,12000);
-})();
-</script>
 <svg style="position:absolute;width:0;height:0"><defs><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".46" numOctaves="3"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="7" intercept="-1.55"/><feFuncG type="linear" slope="7" intercept="-1.55"/><feFuncB type="linear" slope="7" intercept="-1.55"/></feComponentTransfer></filter><mask id="grain"><rect width="100%" height="100%" fill="white" filter="url(#noise)"/></mask></defs></svg>
 <div class="full" id="poster"></div><div id="vista" class="full" hidden></div><canvas id="world" class="full" hidden></canvas>
 <div id="volumetricLight" class="full" style="display:none;pointer-events:none;z-index:4;mix-blend-mode:screen;opacity:0;transition:opacity .35s ease;"></div>
@@ -189,11 +169,4 @@ body.cinema #sceneLabel,body.cinema #stop,body.cinema #journal,body.cinema #repl
 <div id="stats"></div><div id="cold"><small>Warmth</small><div id="meter"><div id="fill"></div></div><button id="heat">Eat biscuits</button></div><div id="stick"><div></div></div><div id="notice" hidden></div></section>
 <button id="replay" aria-label="Replay line" title="Replay line" hidden><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/><path d="M10 9v7l6-3.5Z" fill="currentColor" stroke="none"/></svg></button><button id="stop" aria-label="Pause" hidden></button>
 <div class="full" id="overlay" hidden><section class="box" id="box"></section></div>
-<script>
-window.addEventListener('load',()=>{
- if(!document.querySelector('#actions button')){
-  document.querySelector('#actions').innerHTML='<span>Game files failed to load.</span><button onclick="location.reload()">Retry</button>'
- }
-})
-</script>
-<script src="three.js"></script><script src="meshopt_decoder.js"></script><script src="dogloader.js"></script><script src="models3d.js?v=actions3"></script><script src="story.js"></script><script src="trail.js"></script><script src="ridge.js"></script><script src="faces.js"></script><script src="trek.js?v=wave5"></script><script src="cast.js?v=actions3"></script><script src="morphs.js"></script><script src="lines.js"></script><script src="acting.js"></script><script src="alpine.js"></script><script src="ascent.js?v=actions3"></script><script src="director.js"></script><script src="expedition.js?v=actions3"></script><script src="animals.js"></script><script src="life.js?v=actions3"></script><script src="ridgewalk.js?v=actions3"></script><script src="play.js?v=actions3"></script></body></html>
+<script src="stream.js" onerror="document.getElementById('loaderOverlay').hidden=false;document.getElementById('loaderPct').textContent='Game files unavailable';document.getElementById('retryLoad').hidden=false;document.getElementById('retryLoad').onclick=()=>location.reload()"></script><script src="three.js"></script><script src="meshopt_decoder.js"></script><script src="dogloader.js"></script><script src="models3d.js?v=stream1"></script><script src="story.js"></script><script src="performance.js"></script><script src="trail.js"></script><script src="ridge.js"></script><script src="trek.js?v=wave5"></script><script src="cast.js?v=stream1"></script><script src="lines.js"></script><script src="acting.js"></script><script src="ascent.js?v=stream1"></script><script src="director.js"></script><script src="expedition.js?v=stream1"></script><script src="life.js?v=stream1"></script><script src="ridgewalk.js?v=stream1"></script><script src="play.js?v=stream1"></script></body></html>

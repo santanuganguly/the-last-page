@@ -224,5 +224,6 @@ function detailFrame(dt){
   }
   if(o.done&&t>o.finish){advance();return}
  }
+ updateDetail()
  ren.render(scene,cam)
 }

@@ -1,4 +1,4 @@
-const party=names.map((_,i)=>human(i)),titles=['The Call','Manebhanjan','Chitrey to Meghma','Tumling','The Shortcut','Lost','The Longest Night','The Lamp','Kalipokhri','Bikhey Bhanjyang','The Summit Night','Sunrise','One year later']
+const party=names.map((name,i)=>human(i,name,true)),titles=['The Call','Manebhanjan','Chitrey to Meghma','Tumling','The Shortcut','Lost','The Longest Night','The Lamp','Kalipokhri','Bikhey Bhanjyang','The Summit Night','Sunrise','One year later']
 const kit=['Rain shell','Headlamp','Whistle','First-aid kit','Power bank','Extra water','Glucose biscuits','Foil blanket','Portable speaker','Rohan’s old muffler']
 const effects=['Stay dry','Save battery','Signal for help','Splint the ankle','Extra charge','Share a drink','Regain stamina','Hold in heat','Lift spirits','Remember Rohan']
 let groundDiscs=[],game,pc,eventNow,chapterNo=0,beatQuiet=false,visual='',timer=0,onTimer,clock=0,story=[],themeBuilt=-1,focus=0,selected=[],quietLength=0,movePhase=0,lastTime=0,stageParty=[],caption='',messageUntil=0,decoration,shotAt=0
@@ -391,7 +391,7 @@ function previewCast(i=0){
  $('speaker').textContent=names[focus];$('words').textContent=eventNow.line
  btn('choices','Next voice '+icon('next'),()=>previewCast((i+1)%sample.length))
  btn('choices','Main menu',home)
- speakLine(eventNow.line)
+ Stream.after(()=>speakLine(eventNow.line))
 }
 function home(){
  previewing=false
@@ -425,7 +425,7 @@ function settings(){
  openBox('Settings','Dialogue plays automatically. Press Space to skip a line. Choose a reply when prompted. WASD or arrows to walk in first person. Shift runs. Move the mouse to look around. R centres the view. E interacts, F toggles light, N opens the notebook. On mobile, use the thumbstick and drag elsewhere to look. Animal models from Sketchfab via Objaverse, adapted under CC BY 4.0 — Animated Dog, Shiba Inu by quander, Donkey 3D by Talha Riaz and Red Panda by Paleo Modelist.')
  btn('box','All sound <small>'+(save.sound?'On':'Off')+'</small>',()=>{mute();settings()})
  btn('box','Character voices <small>'+(save.voice?'On':'Off')+'</small>',()=>{save.voice=!save.voice;record();settings()})
- btn('box','Resolution <small>'+['Low','High','Ultra'][save.quality]+'</small>',()=>{save.quality=(save.quality+1)%3;record();resize();settings()})
+ btn('box','Graphics <small>'+['Low','Medium','High'][save.quality]+'</small>',()=>{save.quality=(save.quality+1)%3;record();applyQuality();settings()})
  btn('box','Back',mode==='menu'?closeBox:pause)
 }
 function pause(){
@@ -440,6 +440,7 @@ function openJournal(){
  btn('box','Close',closeBox)
 }
 function playDialogue(line,next=null){
+ if(Stream.busy){Stream.after(()=>playDialogue(line,next));return}
  const id=eventNow
  const key=voiceLines[line]
  autoNext=next;autoDelay=0
@@ -457,6 +458,7 @@ function advance(){if(game.sample)return home();go(pc+1)}
 function go(i){
  while(story[i]&&((story[i].test&&!story[i].test())||(game.turn&&(story[i].ch===10||story[i].task==='climb'))))i++
  if(i>=story.length)return home()
+ if(eventNow?.ch!==story[i].ch)speechCache.clear()
  pc=i;eventNow=story[pc];let e=eventNow
  let progress={pc,game:structuredClone(game)}
  save.progress=progress;save.chapters??={}
@@ -498,7 +500,7 @@ function go(i){
   btn('choices','Take the photograph '+icon('next'),()=>{crunch();advance();$('veil').animate([{background:'white'},{background:'transparent'}],600)})
   return
  }
- if(e.seconds)return startQuietScene(e)
+ if(e.seconds)return Stream.after(()=>startQuietScene(e))
  const key=names[speaker]+'|'+words
  const opts=e.opts||[]
  const enabled=opts.filter(opt=>!opt[2])
@@ -542,6 +544,8 @@ function drawSheet(){
 }
 function message(text){$('notice').hidden=false;$('notice').textContent=text;messageUntil=clock+2.8}
 function prepare(theme){
+ Stream.begin()
+ if(!rendererReady())return
  if(lastGreen!==greenTrail()||themeBuilt!==theme||!scene||theme===6){
   lastGreen=greenTrail();themeBuilt=theme;buildTrail(theme,62)
  }else at=theme
@@ -622,7 +626,7 @@ function frameActors(){
   direct(X,d,y)
   panorama()
  }
- lamp.intensity=0;if(wide)ren.render(scene,cam);else drawCast()
+ updateDetail();lamp.intensity=0;if(wide)ren.render(scene,cam);else drawCast()
 }
 function prop(task,d){
  let X=course(d)-1.65,y=height(X,d),p=joint(decoration,task,X,y,-d),wood=0x5a321a,gold=0xb78137
@@ -661,7 +665,7 @@ function startWalk(e){
  $('cold').hidden=false;$('headlamp').hidden=false;$('mark').hidden=true
  lampOn=at===11&&!!(has(1)||game.battery);lampUI()
  if(decoration){
- equipPole();buildExpedition(e)
+ party[0].userData.mount();equipPole();buildExpedition(e)
  if(e.task==='panda')grove()
  if(e.task==='tonglu')$('chapter').textContent='Singalila Ridge'
  if(e.task==='jaubari')$('chapter').textContent='The border trail'
@@ -723,7 +727,8 @@ function update(dt){
  $('use').hidden=!near
  const useLabel=previewing?'Main menu':({wood:'Deliver the wood',tent:'Leave for the forest',tonglu:'Enter Tumling',shops:'Leave the village',jaubari:'Join the others',tea:'Sit with Meera',wheel:'Turn to Meera',loop:'Reach the tree',pond:'Fetch water',flags:'Mend the line',climb:'Put the packs down'})[e.task]||'Continue  ›'
  if($('use').textContent!==useLabel)$('use').textContent=useLabel
- $('fill').style.width=game.warm+'%'
+ const warmth=Math.round(game.warm*10)/10+'%'
+ if($('fill').style.width!==warmth)$('fill').style.width=warmth
  const statsLabel='Phone '+Math.floor(game.battery)+'%   ·   Stamina '+Math.round(game.stamina)+'%  ·  '+(loop?'Fog':Math.ceil(e.length-dist)+' m')
  if($('stats').textContent!==statsLabel)$('stats').textContent=statsLabel
  if(clock>messageUntil)$('notice').hidden=true
@@ -757,7 +762,7 @@ function update(dt){
   let nx=px,nz=pz
   // Player vs trail trees & boulders
   if(typeof objects!=='undefined'&&objects){
-   for(const o of objects){
+   for(const o of obstacles.near(nx,nz)){
     const oz=-o.d,dx=nx-o.x,dz=nz-oz
     if(Math.abs(dx)>6||Math.abs(dz)>6)continue
     const or=(o.n===4?Math.max(.55,o.s*.95):.42)+pr
@@ -766,7 +771,7 @@ function update(dt){
    }
   }
   // Player vs benches / shops / old man
-  const om=scene.getObjectByName('StartOldMan')
+  const om=expedition?.oldMan
   if(om){
    const dx=nx-om.position.x,dz=nz-om.position.z,r=.95
    const d2=dx*dx+dz*dz
@@ -776,8 +781,11 @@ function update(dt){
   const chars=[{x:nx,z:nz,r:.42,isPlayer:true}]
   for(const h of expedition?.team||[]){if(h?.p?.visible)chars.push({x:h.p.position.x,z:h.p.position.z,r:.38,obj:h.p})}
   for(const o of expedition?.people||[]){if(o?.p?.visible)chars.push({x:o.p.position.x,z:o.p.position.z,r:.38,obj:o.p})}
+  const actors=new TrailGrid(1.5)
+  chars.forEach((c,i)=>actors.add(i,c.x,c.z))
   for(let i=0;i<chars.length;i++){
-   for(let j=i+1;j<chars.length;j++){
+   for(const j of actors.near(chars[i].x,chars[i].z)){
+    if(j<=i)continue
     const a=chars[i],b=chars[j],dx=b.x-a.x,dz=b.z-a.z,minR=a.r+b.r
     const d2=dx*dx+dz*dz
     if(d2<minR*minR&&d2>1e-6){
@@ -791,7 +799,7 @@ function update(dt){
   if(typeof objects!=='undefined'&&objects){
    for(const c of chars){
     if(c.isPlayer)continue
-    for(const o of objects){
+    for(const o of obstacles.near(c.x,c.z)){
      const oz=-o.d,dx=c.x-o.x,dz=c.z-oz
      if(Math.abs(dx)>5||Math.abs(dz)>5)continue
      const or=(o.n===4?Math.max(.5,o.s*.88):.38)+c.r
@@ -808,7 +816,7 @@ function update(dt){
  }
  if(game.late&&e.task==='packs')$('world').style.filter='brightness(.71)'
  // Minimal seated idle motion for the old man listening to the radio (cached lookup)
- const om=(window._omRef&&window._omRef.parent)?window._omRef:(window._omRef=scene.getObjectByName('StartOldMan')||scene.getObjectByName('BenchOldMan'))
+ const om=expedition?.oldMan
  if(om){
   om.rotation.z=sin(elapsed*1.05)*.012
   if(om.rig?.head){om.rig.head.rotation.x=.05*sin(elapsed*.9);om.rig.head.rotation.y=.09*sin(elapsed*.42)}
@@ -855,6 +863,7 @@ function update(dt){
    }else{vl.style.display='none';vl.style.opacity='0'}
   }
  }
+ updateDetail()
  ren.render(scene,cam)
 }
 function doInteract(){
@@ -874,6 +883,7 @@ $('actionKey').onclick=doInteract
 $('heat').onclick=()=>{game.ate=true;game.stamina=100;game.warm=min(100,game.warm+13);$('heat').hidden=true;message('Biscuits · Stamina restored')}
 $('headlamp').onclick=()=>{if(has(1)||game.battery>0)toggleLamp();else message('Battery empty')}
 onkeydown=e=>{
+ if(Stream.busy)return
  let k=e.key.toLowerCase()
  if(k==='escape'&&!e.repeat){paused?closeBox():pause();return}
  if(!paused&&visual==='tourist'&&['1','2','3'].includes(k)&&!e.repeat){e.preventDefault();$("choices").children[Number(k)-1]?.click();return}
@@ -895,25 +905,35 @@ onkeydown=e=>{
  keys[k]=true
 }
 onkeyup=e=>{const k=e.key.toLowerCase();keys[k]=false;if([' ','e','enter'].includes(k))releaseWrap()}
-onblur=()=>{keys={};joy=[0,0];drag=null;if(mode==='walk'&&!paused)pause()}
+onblur=()=>{keys={};joy=[0,0];drag=null;if(!Stream.busy&&mode==='walk'&&!paused)pause()}
 let renderTime=-1
 function tick(ms){
  let delta=max(0,(ms-lastTime)/1000),dt=min(delta,.24);lastTime=ms
- if(!paused&&!document.hidden){
- smoothLook(dt);clock+=dt
+ if(!paused&&!document.hidden&&!Stream.waiting){
+ if(Stream.busy)dt=0
+ adaptFrame(delta);smoothLook(dt);clock+=dt
  if(autoNext&&autoDelay>0){autoDelay-=min(delta,.32);if(autoDelay<=0)skipLine()}
  if(onTimer){
   timer-=min(delta,1)
   if(timer<=0){const fn=onTimer;onTimer=null;fn()}
  }
+ if(ren)updateShadows()
+ const frameBefore=ren?.info.render.frame
  if(visual==='tourist')touristFrame()
  else if(visual==='activity')detailFrame(dt)
  else if(visual==='room')lodgeFrame(ms)
  else if(mode==='walk')update(dt)
  else if(['cast','still','dawn'].includes(visual)&&ms-renderTime>(software?54:15)){frameActors();renderTime=ms}
  if(!weatherFX(clock))snowfall(clock)
+ if(ren?.info.render.frame!==frameBefore)Stream.finish()
  }
  requestAnimationFrame(tick)
 }
 const shadowMat=new T.MeshBasicMaterial({map:paint(96,96,c=>{let g=c.createRadialGradient(48,48,0,48,48,48);g.addColorStop(0,'#040812ec');g.addColorStop(1,'#04081200');c.fillStyle=g;c.fillRect(0,0,96,96)}),transparent:true,depthWrite:false})
+let roomReady=false
 home();requestAnimationFrame(tick)
+// Let the poster and menu paint before preparing the animated lodge.
+requestAnimationFrame(()=>requestAnimationFrame(()=>{
+ if(!rendererReady())return
+ roomReady=!software && !navigator.connection?.saveData
+}))

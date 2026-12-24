@@ -1,6 +1,9 @@
 // Shared GLB loader, meshopt setup, instancing, safe disposal, and lighting helpers
 // Supports Microsoft Rocketbox avatars/animals (MIT), 0 A.D. (CC BY-SA 3.0),
 // and Objaverse/Sketchfab CC BY 4.0 compressed textured GLBs.
+// The stand-alone cast and grip demos do not have a game loading overlay.
+const trackAsset = (promise,name) => typeof Stream==='undefined'
+  ? promise.catch(error=>console.error(name,error)) : Stream.track(promise,name);
 const M3D = (() => {
   let _loader = null;
   const _cache = new Map();
@@ -261,7 +264,7 @@ const M3D = (() => {
     if (opts.rotZ) holder.rotation.z = opts.rotZ;
     parent.add(holder);
 
-    load(url, opts).then(asset => {
+    trackAsset(load(url, opts).then(asset => {
       if (!holder.parent && !opts.keepDetached) return;
       let hasSkin = false;
       asset.scene.traverse(o => { if (o.isSkinnedMesh) hasSkin = true; });
@@ -282,7 +285,7 @@ const M3D = (() => {
       holder.add(model);
       holder.updateMatrixWorld(true);
       if (opts.onLoad) opts.onLoad(holder, model, asset, s);
-    }).catch(() => {});
+    }),url);
 
     return holder;
   }
@@ -292,7 +295,7 @@ const M3D = (() => {
   function scatterInstanced(parent, url, instances, opts = {}) {
     if (!instances || !instances.length) return;
     const targetScene = typeof scene !== 'undefined' ? scene : null;
-    load(url, opts).then(asset => {
+    trackAsset(load(url, opts).then(asset => {
       if (!parent.parent && parent !== targetScene) return;
       // Compute normalization so bottom center is at (0,0,0) with height = 1 (or raw if opts.rawScale)
       const { box, size, center } = asset;
@@ -308,7 +311,7 @@ const M3D = (() => {
       if (opts.baseRotX) normMat.premultiply(new T.Matrix4().makeRotationX(opts.baseRotX));
 
       const parts = [];
-      asset.scene.updateMatrixWorld(true);
+      // Cached assets are immutable and were updated at load time.
       const rootInv = asset.scene.matrixWorld.clone().invert();
       asset.scene.traverse(o => {
         if (!o.isMesh) return;
@@ -357,15 +360,20 @@ const M3D = (() => {
         }
         im.instanceMatrix.needsUpdate = true;
         if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        if(typeof registerScatter==='function')registerScatter(im,instances,opts);
         parent.add(im);
       }
-    }).catch(() => {});
+    }),url);
   }
 
   // Safely dispose scene/group resources WITHOUT touching cached shared GLB geometry/materials/textures
   function safeDispose(root) {
     if (!root) return;
     root.traverse(o => {
+      if(o.isSkinnedMesh&&!o.userData?.sharedAsset)o.skeleton?.dispose()
+      if(o.userData?.chapterTexture){
+        for(const tex of new Set(Object.values(o.material).filter(v=>v?.isTexture)))tex.dispose()
+      }
       if (o.userData?.ownMap && o.material?.map && !_sharedTex.has(o.material.map)) {
         o.material.map.dispose();
       }
@@ -395,8 +403,9 @@ const M3D = (() => {
 
   // Configure crisp shadow-mapped filmic directional sun light
   function setupSunLight(sun, isStorm, isNight) {
-    sun.castShadow = !isNight;
-    const size = (typeof software !== 'undefined' && software) ? 1024 : 2048;
+    const shadow = typeof budget==='function'?budget().shadow:2048;
+    sun.castShadow = !isNight && !!shadow;
+    const size = Math.min(software&&shadow<=1024?512:software?1024:2048,shadow||512);
     sun.shadow.mapSize.set(size, size);
     const d = 32;
     sun.shadow.camera.left = -d;
@@ -418,5 +427,24 @@ const M3D = (() => {
     sun.target.updateMatrixWorld();
   }
 
-  return { getLoader, load, loadAnims, cloneSkinned, cloneStatic, placeModel, scatterInstanced, safeDispose, setupSunLight, updateSunTarget };
+  function releaseScenery(){
+    // Environment templates belong to the retired trail. Party rigs and props persist.
+    for(const [url,promise] of _cache){
+      if(!url.startsWith('models/env/'))continue;
+      _cache.delete(url);
+      promise.then(({scene})=>{
+        const resources=new Set();
+        scene.traverse(o=>{
+          if(o.geometry)resources.add(o.geometry);
+          for(const mat of [o.material].flat()){
+            if(!mat)continue;
+            resources.add(mat);
+            for(const value of Object.values(mat))if(value?.isTexture)resources.add(value);
+          }
+        });
+        for(const resource of resources)resource.dispose();
+      },()=>{});
+    }
+  }
+  return { releaseScenery, getLoader, load, loadAnims, cloneSkinned, cloneStatic, placeModel, scatterInstanced, safeDispose, setupSunLight, updateSunTarget };
 })();

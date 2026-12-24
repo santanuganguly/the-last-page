@@ -1,0 +1,35 @@
+# Trail performance
+
+The menu uses a small poster. On supported devices the lodge starts after the menu paints. The prologue can run before terrain arrives. A 3D scene waits for its models, chosen actors, textures, and a rendered frame. Retry reloads the page, keeping the saved story checkpoint. The scene selector leaves the checkpoint alone.
+
+Low disables dynamic shadows. Medium reuses alternating shadow passes during normal walking. High updates shadows every frame. Software rendering uses smaller maps. The settings also change terrain detail, ground cover, scattering distance, birds and distant hikers. Nearby actors stay at full animation frequency. The resolution controller adjusts after 90 eligible gameplay frames. The skyline mesh subdivision changes on the next scene build.
+
+## Reproduce
+
+Serve the checkout with `python3 -m http.server 4111`. The tests use Node, Python, Playwright and Chromium. Set CHROME to your Chromium executable if it differs from /usr/bin/chromium. GAME_URL can point to a second checkout on another port.
+
+- `node tests/geometry.cjs` checks spatial boundaries, terrain coverage, triangle winding, joint count, animation channels and clip lengths.
+- `python3 tests/smoke.py` tests the prologue, all 13 scene selections, seven actions, graphics switches, model failure, retry and missing WebGL 2. This route test skips rasterization and mutes sound.
+- `python3 tests/profile.py` uses the real renderer. Compare a cold menu and the first trail in the same viewport, with the same quality and browser. For a baseline, serve commit 1ca1d0d separately and run this same script against it.
+
+## Assets
+
+Chai uses Meshopt and KTX2. The input from 1ca1d0d was processed with gltfpack 0.20.0 using `-c -kn -km -ke -af 24 -ac -si 0.8`. Both embedded textures were encoded with Basis Universal 1.15, KTX2, mipmaps and quality 210, with linear sampling for metallic-roughness. The new asset retains the 191 named joints and five animation clips. Triangles fell from 33,384 to 26,706. See CREDITS.txt for original attribution.
+
+Snow, rock and forest ground use Basis Universal with `-ktx2 -mipmap -y_flip -q 220`. The normal map retains its original encoding. The runtime includes the Three.js 0.160.1 KTX2 loader bundled with esbuild against the global THREE namespace and the matching Basis transcoder. Serve the vendor directory alongside the game with WebAssembly enabled.
+
+## Local measurements
+
+The comparison uses Chromium with SwiftShader at 480 × 300, Medium, over local HTTP. Menu bytes sum completed resource bodies at the point the first button is available and uncovered. Timings include the browser and local server. Frame intervals are a short sample of 11 after at least ten rendered frames and Chai becoming available. Draw calls and triangles are a single main render pass. Estimates count unique geometry buffers and scene material textures including mipmaps. They exclude render targets, driver allocations, and some shader resources. Actual GPU residency requires hardware profiling.
+
+| Metric | 1ca1d0d | Optimized |
+| --- | ---: | ---: |
+| Menu ready | 2.00 s | 0.94 s |
+| Completed resource bodies at menu | 37.52 MB | 1.60 MB |
+| Median trail frame interval | 1,250 ms | 983 ms |
+| Main pass draw calls | 406 | 406 |
+| Main pass triangles | 481,522 | 405,777 |
+| Geometry and texture payload estimate | 541 MiB | 470 MiB |
+| Chai file | 10,096,888 bytes | 1,285,128 bytes |
+
+Individual runs varied. Before the shadow adjustment, one intermediate build measured 1,350 ms median. These short software-renderer runs cannot establish 30 FPS on phones or 60 FPS on laptops. Follow up on both device classes with a network throttle, a longer walking route, voice playback and repeated chapter changes. Record sustained frame intervals and driver memory with the device profiler.

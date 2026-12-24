@@ -116,7 +116,7 @@ function buildExpedition(e){
  const srHandle=new T.Mesh(new T.BoxGeometry(.34,.025,.025),new T.MeshStandardMaterial({color:0x2b1d12,roughness:.7}));srHandle.position.set(0,.22,0)
  sr.add(srb,srRim,srd,srNeedle,srs,srK1,srK2,srAnt,srHandle);decoration.add(sr)
  window.shopRadios.push({x:obX+.28,y:obY+.5,z:obZ-.22,type:'nepal',label:'Radio Nepal'})
- const v=expedition={locals:[],animals:[],stops:[],now:null}
+ const v=expedition={oldMan:om,locals:[],animals:[],stops:[],now:null}
  trailLife(e)
  winterTrail(e,v)
  mountainDog(v,e)
@@ -200,12 +200,17 @@ function checkStops(){
  }
  visitTourists(v)
  if(v.build){v.now=null;$('use').hidden=true}
- if(v.now){$('use').hidden=false;$('use').textContent=v.now.label}
+ if(v.now){$('use').hidden=false;if($('use').textContent!==v.now.label)$('use').textContent=v.now.label}
  if(v.wind)v.wind.value=clock
  if(eventNow.task==='wood'&&v.stops.every(o=>o.used))$('hint').textContent='Four bundles collected. Carry them to the lit tent.'
  if(eventNow.task==='tent'&&v.stops.every(o=>o.used))$('hint').textContent='Walk up to the entrance.'
  
- v.locals.forEach((p,i)=>workLocal(p,i,clock+i*1.17))
+ v.locals.forEach((p,i)=>{
+  const distance=abs(dist-(i?18:6))
+  if(distance>9&&clock-(p.userData.lastWork??-1)<1/budget().hz)return
+  p.userData.lastWork=clock
+  workLocal(p,i,clock+i*1.17)
+ })
  v.animals.forEach((p,i)=>p.userData.animate(clock+i*1.71))
  wildlifeFrame(v.wild)
 
