@@ -23,8 +23,11 @@ function independentWalk(e,id,i,dt){
   h.side+=((lane+h.drift)*width-h.side)*min(1,dt*h.speed*.78)
  }else h.side=-.86
  const d=h.d,angle=pi-Math.atan2(course(d+1)-course(d),1)
- trekPose(id,d,course(d)+h.side,angle,dt,h)
+ const actor=party[id]
+ actor.position.set(course(d)+h.side,elevation(d,true),-d)
+ actor.rotation.y=v.walkers[id]?.angle??angle
  companionBreak(v,h,id,i,dt,fixed)
+ trekPose(id,d,actor.position.x,angle,dt,h)
 }
 const dogURL='traildog.glb'
 function mountainDog(v,e){
@@ -46,16 +49,18 @@ function mountainDog(v,e){
   const c=box.getCenter(new V())
   dog.position.sub(new V(c.x,box.min.y,c.z))
   base.rotation.y=.37
-  dog.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.material.color.multiply(new T.Color(0xe0c5ab));o.material.roughness=.89;if(o.material.map){o.material.emissiveMap=o.material.map;o.material.emissive.setScalar(.24)}}})
+  dog.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;o.material.color.multiply(new T.Color(0xe0c5ab));o.material.roughness=.86;if(o.material.map){o.material.emissiveMap=o.material.map;o.material.emissive.setScalar(.16)}}})
   contact(base,0,0,.67,1.05)
   const bones=[]
   dog.traverse(o=>{if(/(hip|shoulder|tail_1|knee)_jnt/.test(o.name))bones.push(o)})
   let phase=0,rest=0,active=idle,side=1
   let crown,nose;dog.traverse(o=>{if(o.name.includes("nose_jnt"))nose=o;if(o.name.includes("head_jnt"))crown=o})
-  v.dog={base,dog,crown,nose,mixer,update(dt){
+  const axis=new V(),inverse=new T.Quaternion(),target=new V(),player=new V()
+ v.dog={base,dog,crown,nose,mixer,update(dt){
    const pet=v.pet,owner=pet&&party[pet.id],pos=base.position
    if(abs(x-course(dist))>.52)side=x>course(dist)?-1:1
-   const target=owner?owner.localToWorld(new V(-.23,0,pet.feed?1.07:.98)):new V(course(dist+1.55)+side*.83,0,-dist-1.55)
+   if(owner)owner.localToWorld(target.set(-.23,0,pet.feed?1.07:.98))
+   else target.set(course(dist+1.55)+side*.83,0,-dist-1.55)
    if(v.build||v.storm?.locked){target.x=course(dist)-1.16;target.z=-dist+.65}
    const dx=target.x-pos.x,dz=target.z-pos.z,len=hypot(dx,dz)
    const speed=min(5.2,len*(owner?6:3.2)),f=min(1,speed*1.7)
@@ -63,7 +68,7 @@ function mountainDog(v,e){
    pos.x+=dx*u;pos.z+=dz*u
    phase+=dt*min(19,speed*9)
    pos.y=elevation(-pos.z,true)+.019+.031*f*abs(sin(phase))
-   const dest=owner?owner.position:new V(x,0,-dist)
+   const dest=owner?owner.position:player.set(x,0,-dist)
    const angle=len>.32?Math.atan2(dx,dz):Math.atan2(dest.x-pos.x,dest.z-pos.z)
    base.rotation.y+=Math.atan2(sin(angle-base.rotation.y),cos(angle-base.rotation.y))*min(1,dt*8)
    rest=len<.12?rest+dt:0
@@ -73,10 +78,10 @@ function mountainDog(v,e){
    for(const o of bones)if(o.saved)o.quaternion.copy(o.saved)
    mixer.update(dt)
    for(const o of bones){
-    o.saved=o.quaternion.clone()
+    (o.saved??=new T.Quaternion()).copy(o.quaternion)
     if(o.name.includes('tail')){o.rotation.z+=sin(clock*(pet?15:7))*(pet?.55:.25);continue}
     const step=sin(phase)*(o.name.startsWith('L')?1:-1)*(o.name.includes('shoulder')?-1:1)
-    const axis=new V(1,0,0).applyQuaternion(base.quaternion).applyQuaternion(o.parent.getWorldQuaternion(new T.Quaternion()).invert())
+    axis.set(1,0,0).applyQuaternion(base.quaternion).applyQuaternion(o.parent.getWorldQuaternion(inverse).invert())
     o.rotateOnWorldAxis(axis,f*(o.name.includes('knee')?.4*max(0,step):.54*step))
    }
   }}
@@ -212,20 +217,13 @@ function winterTrail(e,v){
  })
  put(sign,new T.PlaneGeometry(2.14,1.605),new T.MeshBasicMaterial({map:tex}),0,1.84,.06).userData.ownMap=true
  const wires=[]
+ const lodgeModels=['models/env/house_himalaya.glb','models/env/house_mountain.glb','models/env/house_stone.glb']
  for(let i=0;i<3;i++){
   const d=34+i*9,g=trailGroup('Ridge lodge',d,6)
-  block3(g,[0x245696,0x337c68,0xd69a3f][i],0,1,0,4,4,4)
-  block3(g,0xbc522b,0,.2,0,4.04,1,4.04)
-  for(const k of [-1,1]){
-   block3(g,sun,k*1.15,3.58,0,2.68,.24,4.7).rotation.z=-k*.49
-   block3(g,0x734131,k*.52,3.39,0,1.24,.8,4).rotation.z=-k*.49
-   for(const side of [0,1]){
-    const window=joint(g,'Window',side?-2:k,1.94,side?k:2)
-    window.rotation.y=side?-pi/2:0
-    block3(window,sun,0,0,0,1.18,1.39,.11)
-    for(const j of [-1,1])block3(window,0x253c50,j*.25,0,.06,.45,1.17,.04)
-   }
-  }
+  M3D.placeModel(g,lodgeModels[i%3],{
+   name:'RidgeLodge'+i,x:0,y:0,z:0,height:4.6+i*.4,rotY:-pi/2+.2*(i-1),sink:.14
+  })
+  const wl=new T.PointLight(0xffb45c,6,9,1.5);wl.position.set(-2.5,2.2,0);g.add(wl)
   const pole=trailGroup('Power line',d,2.75)
   cyl(pole,0x514641,0,2,0,.068,5)
   block3(pole,0x514641,0,4.35,0,1.35,.09,.09)
@@ -239,7 +237,7 @@ function winterTrail(e,v){
 function clearSquall(s){
  s.site.t.visible=false;s.locked=false;s.done=true;s.power=0
  scene.fog.density=s.density;scene.fog.color.copy(s.color)
- if(ac&&wind&&save.sound)wind.setTargetAtTime(.09,ac.currentTime,.3)
+ if(ac&&wind&&save.sound)wind.setTargetAtTime(0,ac.currentTime,.3)
 }
 function stormTick(s,dt){
  if(!s||s.done)return
@@ -283,7 +281,7 @@ function blowingSnow(t,w,h,p){
   }
   snow.stroke()
  }
- if(ac&&wind&&save.sound)wind.setTargetAtTime(.09+p*(.32+.09*sin(t*3)),ac.currentTime,.3)
+ if(ac&&wind&&save.sound)wind.setTargetAtTime(0,ac.currentTime,.3)
  return true
 }
 
@@ -297,6 +295,7 @@ $('breakToggle').onclick=()=>{
  $('breakList').hidden=false;$('breakToggle').setAttribute('aria-expanded','true')
 }
 for(const [key,name] of Object.entries(trailKeys)){
+ if(key!=='h'&&key!=='m')continue
  const b=document.createElement('button')
  b.innerHTML=key.toUpperCase()+'<small>'+name+'</small>'
  b.title=({p:'Pet Chai',g:'Pick a flower',h:'Drink water',t:'Check watch',m:'Check phone',c:'Feed Chai a dog biscuit',y:'Wave hello'})[key]
@@ -305,7 +304,11 @@ for(const [key,name] of Object.entries(trailKeys)){
 new ResizeObserver(()=>{$('actionKey').style.setProperty('--offset',($('use').offsetWidth/2-48)+'px')}).observe($('use'))
 function resetBreaks(){
  closeBreaks()
- for(const prop of breakProps.values())prop.visible=false
+ for(const [key,prop] of breakProps){
+  prop.visible=false
+  if(key.startsWith('guest'))breakProps.delete(key)
+ }
+ for(const p of party||[])p.userData.setGrip({breakMode:null,breakU:0,breakTarget:null})
 }
 function flower(parent){
  const g=joint(parent,'Wildflower')
@@ -314,34 +317,39 @@ function flower(parent){
  oval(g,0xffc745,0,.188,0,.023,.018,.023)
  return g
 }
-function propFor(id,k){
+function propFor(id,k,actor=party[id]){
  const key=id+k
  if(breakProps.has(key))return breakProps.get(key)
- const wrist=party[id].getObjectByName('WristR'),g=joint(wrist,'Trail item',.028,-.068,.041)
+ // WristR is already synced to the EXACT palm grip center — mount props at (0,0,0) with zero floating offset!
+ const wrist=actor.getObjectByName('WristR'),g=joint(wrist,'Trail item',0,0,0)
  if(k==='c'){
   block3(g,0xeab065,0,0,0,.125,.031,.064)
   for(let i of [-1,1])for(let j of [-1,1])oval(g,0xeab065,.058*i,0,j*.024,.031,.02,.028)
  }else if(k==='h'){
-  cyl(g,0x2296a9,0,0,0,.045,.21)
-  cyl(g,0xe6f2f7,0,.116,0,.023,.034)
-  cyl(g,0x193541,0,-.089,0,.047,.026)
+  cyl(g,0x2296a9,0,0,0,.045,.20)
+  cyl(g,0xe6f2f7,0,.11,0,.023,.032)
+  cyl(g,0x193541,0,-.088,0,.047,.025)
  }else if(k==='m'){
-  block3(g,0x172432,0,.035,0,.088,.164,.018)
-  block3(g,new T.MeshBasicMaterial({color:0x75d6ef}),0,.035,-.011,.078,.14,.003)
- }else if(k==='g')flower(g)
- else if(k==='t'){
-  g.position.set(0,.022,0)
-  cyl(g,0x172a36,0,0,0,.071,.044)
-  cyl(g,0xffcf73,0,0,.067,.037,.017).rotation.x=pi/2
+  block3(g,0x172432,0,.02,0,.085,.158,.016)
+  block3(g,new T.MeshBasicMaterial({color:0x75d6ef}),0,.02,-.01,.076,.134,.003)
+ }else if(k==='g'){
+  const fl=flower(g);fl.position.set(0,-.08,0)
+ }else if(k==='t'){
+  g.position.set(0,0,0)
+  cyl(g,0x172a36,0,0,0,.057,.037)
+  cyl(g,0xffcf73,0,0,.054,.038,.014).rotation.x=pi/2
+  cyl(g,0x152235,0,0,.063,.032,.006).rotation.x=pi/2
+  block3(g,0xffffff,0,.011,.068,.004,.022,.003)
+  block3(g,0xffffff,.009,0,.068,.018,.004,.003)
  }
  breakProps.set(key,g);return g
 }
-function makeBreak(v,id,k){
- const a={id,k,t:0,duration:k==='p'?4.1:k==='g'?3.5:3+Math.random()*.75}
+function makeBreak(v,id,k,actor=party[id]){
+ const a={actor,id,k,t:0,duration:k==='p'?4.1:k==='g'?3.5:3+Math.random()*.75}
  if(k==='p')v.pet=a
  if(k==='g'){
-  const pt=party[id].localToWorld(new V(-.23,0,.52))
-  a.bloom=flower(decoration);a.bloom.position.set(pt.x,party[id].position.y,pt.z)
+  const pt=actor.localToWorld(new V(-.23,0,.52))
+  a.bloom=flower(decoration);a.bloom.position.set(pt.x,actor.position.y,pt.z)
  }
  return a
 }
@@ -350,67 +358,44 @@ function finishBreak(v,a){
  if(a.bloom)a.bloom.removeFromParent()
  const prop=breakProps.get(a.id+(a.feed?"c":a.k))
  if(prop)prop.visible=false
+ const p=a.actor
+ if(p?.userData?.setAction)p.userData.setAction(null)
+ if(p?.userData?.setGrip)p.userData.setGrip({breakMode:null,breakU:0,breakTarget:null})
 }
 function gesture(v,a,dt){
- const {id,k}=a,p=party[id],{limbs,base,head,torso}=p.rig
+ const {id,k,actor:p}=a
  a.t+=dt
- const u=a.t/a.duration,f=smooth(0,.29,u)*(1-smooth(.76,1,u)),t=a.t
- const {arm,elbow,hand}=limbs.find(l=>l.s<0)
+ const u=a.t/a.duration,f=smooth(0,.26,u)*(1-smooth(.76,1,u))
  if(k==='y'){
-  helloGesture(limbs[0],f,t)
-  head.rotation.x+=.075*f*sin(t*4.1)
-  torso.rotation.z-=.046*f
+  p.userData.setGrip({breakMode:p.userData.posed?'wave':null,breakU:u,breakTarget:null})
+  p.userData.setAction('wave')
+  if(u>=1)finishBreak(v,a)
   return u>=1
  }
- const low=k==='p'||k==='g'
- const bend=k==='g'?smooth(.06,.4,u)*(1-smooth(.47,.78,u)):k==='p'?f:0
- torso.rotation.x+=bend*(k==='g'?1.08:.83)
- head.rotation.x+=f*(low?.25:k==='h'?-.29:.43)
- head.rotation.y-=.21*f
- base.position.y-=bend*(k==='g'?.39:.19)
- for(const l of limbs){
-  l.thigh.rotation.x-=bend*(k==='g'?1:.68)
-  l.shin.rotation.x+=bend*(k==='g'?2:1.36)
-  l.foot.rotation.x-=bend*(k==='g'?1:.68)
+ const bMode=k==='h'?'drink':k==='m'?'phone':k==='t'?'watch':k==='g'?'pick':k==='p'?(a.feed?'feed':'pet'):null
+ if(p.userData?.setAction)p.userData.setAction(k==='h'?'drink':k==='m'?'phone':'idle')
+ if(p.userData?.setGrip){
+  let bTarget=a.bloom?a.bloom.position.clone().add(new V(0,.093,0)):null
+  if(k==='p'&&v.dog?.crown){
+   bTarget=(a.feed&&v.dog.nose||v.dog.crown).getWorldPosition(new V())
+   bTarget.y+=a.feed?-.01:.07
+  }
+  p.userData.setGrip({breakMode:bMode,breakU:clamp(u,0,1),breakTarget:bTarget})
  }
- const lift={h:-1.17,m:-.86,t:-.72,g:-.92,p:-1.09}[k]
- arm.rotation.x+=(lift-arm.rotation.x)*f+bend*.85+(k==='p'?.135*sin(t*9)*f:0)
- arm.rotation.z+=f*(low?.08:k==='t'?.62:.35)
- elbow.rotation.x+=(({h:-2.28,m:-1.72,t:-1.65,g:-1.65,p:-.45}[k])-elbow.rotation.x)*f+ (k==='g'?1.45*bend:0)
- let goal,reach=f
- if(k==='p'&&v.dog?.crown){
-  goal=(a.feed&&v.dog.nose||v.dog.crown).getWorldPosition(new V())
-  goal.y+=a.feed?-.016:.086+.012*sin(t*9);goal.z+=.065*cos(t*8)
-  reach=smooth(.18,.4,u)*(1-smooth(.76,1,u))
- }else if(k==='h')goal=head.localToWorld(new V(-.06,-.079,.263))
- else if(k==='m')goal=torso.localToWorld(new V(-.09,.44,.43))
- else if(k==='t')goal=torso.localToWorld(new V(.042,.34,.34))
- else if(k==='g'){
-  goal=torso.localToWorld(new V(-.15,.38,.44)).lerp(a.bloom.position.clone().add(new V(0,.095,0)),bend)
- }
- if(goal){
-  const delta=torso.worldToLocal(goal).sub(arm.position),length=clamp(delta.length(),.08,.653)
-  const dir=delta.normalize(),side=new V(-.64,-1,-.16)
-  side.addScaledVector(dir,-side.dot(dir)).normalize()
-  const along=(length*length+.317**2-.34**2)/(2*length)
-  const upper=dir.clone().multiplyScalar(along).addScaledVector(side,Math.sqrt(max(0,.317**2-along**2)))
-  const down=new V(0,-1,0),lower=dir.multiplyScalar(length).sub(upper)
-  const qa=new T.Quaternion().setFromUnitVectors(down,upper.normalize())
-  const qb=new T.Quaternion().setFromUnitVectors(down,lower.normalize())
-  arm.quaternion.slerp(qa,reach)
-  elbow.quaternion.slerp(qa.clone().invert().multiply(qb),reach)
- }
- hand(.21+f*(k==='p'&&!a.feed?.62:.015),.08*f*sin(t*4),.055*f*cos(t*5),false)
+ const sip=smooth(.27,.46,u)*(1-smooth(.64,.79,u))
  if(a.feed){
-  const biscuit=propFor(id,'c');biscuit.visible=u<.56
-  if(u>=.56&&!a.fed){a.fed=true;message('Chai crunches the biscuit and wags his tail.');crunch()}
+  const biscuit=propFor(id,'c',p);biscuit.visible=u<.56
+  if(u>=.56&&!a.fed){a.fed=true;if(id===0)message('Chai crunches the biscuit and wags his tail.');crunch()}
  }
  if(k!=='p'){
-  const prop=propFor(id,k)
-  prop.visible=u>.1&&u<.92&&(k!=='g'||u>.435)
+  const prop=propFor(id,k,p)
+  const appear=k==='g'?Number(u>.435):smooth(.04,.17,u)
+  prop.scale.setScalar(appear*(1-smooth(.82,.97,u)))
+  prop.visible=prop.scale.x>0
   if(a.bloom)a.bloom.visible=u<=.435
-  if(k!=='t')prop.quaternion.copy(prop.parent.getWorldQuaternion(new T.Quaternion()).invert()).multiply(p.quaternion)
-  if(k==='h')prop.rotateX(-1.39*f)
+  if(k==='t')prop.rotation.y=-1.15
+  else prop.quaternion.copy(prop.parent.getWorldQuaternion(new T.Quaternion()).invert()).multiply(p.quaternion)
+  if(k==='h')prop.rotateX(-1.15*f-.62*sip)
   if(k==='m')prop.rotateX(.34)
  }
  if(u>=1){finishBreak(v,a);return true}
@@ -418,7 +403,7 @@ function gesture(v,a,dt){
 }
 function companionBreak(v,h,id,i,dt,fixed){
  const p=party[id]
- if(fixed)return
+
  if(v.storm?.locked||v.build){
   if(h.action)finishBreak(v,h.action)
   h.action=null;return
@@ -427,10 +412,10 @@ function companionBreak(v,h,id,i,dt,fixed){
  h.next-=dt
  p.rig.head.rotation.y+=.48*sin(clock*.72+id*3)*smooth(.25,.84,sin(clock*.53+id))
  if(!h.action&&h.next<0){
-  const nearDog=v.dog&&!v.pet&&v.dog.base.position.distanceTo(p.position)<1.8
-  h.action=makeBreak(v,id,nearDog?'p':(Math.random()<.6?'mghtth'[id]:'ghtm'[Math.floor(Math.random()*4)]))
-  h.next=11+Math.random()*10
-  h.speed=0
+  const choices='hm'
+  h.turn??=id%choices.length
+  h.action=makeBreak(v,id,choices[h.turn++%choices.length])
+  h.next=9+Math.random()*6
  }
  if(h.action&&gesture(v,h.action,dt))h.action=null
 }
@@ -454,15 +439,22 @@ function trailBreakFrame(v,dt,moving){
  v.idle=moving||v.breakTime||v.now||near||!$('breakList').hidden?0:(v.idle||0)+dt
  if(v.idle>14&&eventNow.task!=='loop'){startBreak('htm'[Math.floor(Math.random()*3)]);if(v.breakTime)v.breakTime.auto=true}
  const a=v.breakTime
- if(!a)return
- $('use').hidden=true;walkingRig.visible=false
- positionActor(0,x,dist,pi)
- const p=party[0],low='pg'.includes(a.k)
- const ended=gesture(v,a,dt)
- const zoom=(cam.aspect<.85?1.52:1)*(low?1.14:.88)
- cam.position.copy(p.position).add(new V((a.k==="y"?.66:1.52)*zoom,low?1.06:1.52,-1.65*zoom))
- cam.lookAt(p.position.clone().add(new V(.1,low?.8:1.27,-.24)))
- if(ended)v.breakTime=null
+ if(a){
+  $('use').hidden=true;walkingRig.visible=false
+  const p=party[0],low='pg'.includes(a.k)
+  // Run gesture FIRST so breakMode/breakU are set BEFORE positionActor calls p.pose() in the SAME frame!
+  const eye=cam.position.clone(),view=cam.quaternion.clone()
+  const ended=gesture(v,a,dt)
+  positionActor(0,x,dist,pi)
+  const zoom=(cam.aspect<.85?1.52:1)*(low?1.05:a.k==="y"?.93:.68)
+  cam.position.copy(p.position).add(new V((a.k==="y"?.66:1.52)*zoom,low?1.17:1.68,-1.65*zoom))
+  cam.lookAt(p.position.clone().add(new V(.1,low?.83:a.k==="y"?1.29:1.39,-.24)))
+  const blend=smooth(0,.42,a.t)*(1-smooth(a.duration-.43,a.duration,a.t))
+  cam.position.lerp(eye,1-blend)
+  cam.quaternion.slerp(view,1-blend)
+  if(ended)v.breakTime=null
+  return
+ }
 }
 
 let lastGreen
@@ -481,6 +473,7 @@ function loadStag(o){
   o.root.scale.setScalar(scale);o.root.add(animal);o.motion={value:0}
   animal.traverse(m=>{
    if(!m.isMesh)return
+   m.castShadow=true;m.receiveShadow=true
    const pos=m.geometry.attributes.position,normalised=[]
    for(let i=0;i<pos.count;i++){
     const pt=m.localToWorld(new V().fromBufferAttribute(pos,i))
@@ -513,23 +506,8 @@ function stagFrame(o){
  if(o.motion)o.motion.value=clock
  if(!o.start&&o.motion&&dist>=o.d-6){o.start=true;message('A stag at the meadow’s edge.')}
 }
-function pole10(p,phase,walking,side=1){
- const left=p.rig.limbs.find(l=>l.s===side)
- if(!p.stick10){
-  const g=p.stick10=joint(p.getObjectByName(side===1?'WristL':'WristR'),'Trail pole',.038*side,-.061,.047)
-  cyl(g,0x171d22,0,.01,0,.029,.175)
-  cyl(g,0xffae36,0,-.295,0,.022,.45)
-  cyl(g,0x26343c,0,-.735,0,.017,.48)
-  cyl(g,0x151b23,0,-.913,0,.049,.019)
- }
- const g=p.stick10
- g.visible=true
- left.elbow.rotation.x=-1.17+.23*walking*sin(phase)
- left.arm.rotation.z=.27*side;left.hand(.09,0,0,false)
- const anchor=g.parent.getWorldQuaternion(new T.Quaternion()).invert()
- g.quaternion.copy(anchor.multiply(p.quaternion));g.rotateX(.18+.36*sin(phase)*walking);g.rotateZ(.115*side)
- const grip=g.getWorldPosition(new V())
- g.scale.y=clamp((grip.y-p.position.y+.015-.09*max(0,sin(phase))*walking)/(.97*p.scale.y),.65,1.22)
+function pole10(p,phase,walking){
+ p.userData.setGrip({poleSide:-1,polePhase:phase,poleWalk:walking,lantern:p.name==='Pemba'})
 }
 function highCountry(v,e){
  v.people=[];v.birds=[];v.clouds=[]
@@ -544,17 +522,12 @@ function highCountry(v,e){
  })
  for(let i=0;i<14;i++){
   const o=new T.Sprite(new T.SpriteMaterial({map:mist,fog:false,transparent:true,depthWrite:false}))
-  o.userData.ownMap=i===0;decoration.add(o);v.clouds.push(o)
+  o.visible=false;o.userData.ownMap=i===0;decoration.add(o);v.clouds.push(o)
   o.scale.set(82+31*sin(i),19+6*cos(i*4),1)
  }
  for(let i=0;i<8;i++){
-  const g=joint(decoration,'Hill swift'),mat=new T.MeshBasicMaterial({color:0x192638,side:T.DoubleSide})
-  oval(g,mat,0,0,0,.065,.06,.21)
-  for(const k of [-1,1]){
-   const geo=new T.BufferGeometry()
-   geo.setAttribute('position',new T.Float32BufferAttribute([0,0,-.1,k*.33,.045,.13,k*.63,0,-.18,0,0,-.1,0,0,.13,k*.33,.045,.13],3))
-   put(g,geo,mat,0,0,0)
-  }
+  const g=joint(decoration,'Hill swift')
+  M3D.placeModel(g,'models/animals/bird.glb',{height:.28,y:0,character:true,castShadow:false,receiveShadow:false,frustumCulled:false})
   v.birds.push(g)
  }
  if(at===17||e.task==='panda')return
@@ -566,29 +539,17 @@ function highCountry(v,e){
  for(let j=0;j<2;j++){
   const [name,id,tint,...lines]=hikers[(j+Math.max(0,e.ch||0))%3]
   const p=human(id,name);decoration.add(p)
-  p.traverse(m=>{if(m.material?.color?.getHex()===coats[id])m.material=surface(tint)})
   const d=j?e.length-3:e.task==='shops'?11:6.4
   v.people.push({p,d,id,name,lines,side:j?-1:1,step:0,rest:j?1:3,walk:0,shadow:put(decoration,new T.PlaneGeometry(.8,.65),shadowMat,0,0,0)})
  }
 }
 function ridgeWeather(v,dt){
- for(const id of eventNow.actors){
-  const p=party[id]
-  if(id===4&&v.team[eventNow.actors.indexOf(id)].action){if(p.stick10)p.stick10.visible=false;continue}
-  pole10(p,(v.walkers[id]?.phase||0)*2*pi,v.walkers[id]?.blend||0,id===4?-1:1)
- }
  const t=elapsed
- v.clouds.forEach((o,i)=>{
-  const a=i*2*pi/14+.018*t,r=61+11*sin(i*2)
-  o.position.set(cam.position.x+r*sin(a),cam.position.y+9+6*sin(i*2.3+.19*t),cam.position.z-r*cos(a))
-  o.material.opacity=.9*smooth(-.55,.86,sin(.26*t+1.34*cos(i*.45)))
- })
+ v.clouds.forEach(o=>{o.visible=false})
  v.birds.forEach((g,i)=>{
   const a=t*.213+i*.048-1.13,r=18+i*.82
   g.position.set(cam.position.x+r*sin(a),cam.position.y+3.65+1.2*sin(i*3+t*.68),cam.position.z-r*cos(a))
-  g.rotation.set(.08,pi/2-a,.19*cos(t+i))
-  const flap=.16+.62*sin(13*t+i)*smooth(-.64,.33,sin(t*1.7+i))
-  g.children[1].rotation.z=-flap;g.children[2].rotation.z=flap
+  g.rotation.set(.08+.12*sin(t*11+i),pi/2-a,.22*cos(t+i))
  })
  for(const o of v.people){
   const {p,side}=o
@@ -596,16 +557,20 @@ function ridgeWeather(v,dt){
   const greet=abs(o.d-dist)<2.7&&!v.storm?.locked&&o.bye!==true
   if(abs(o.d-dist)>3.2)o.bye=false
   if((o.rest-=dt)<-7)o.rest=2.4+Math.random()*3
-  const walk=!greet&&!v.storm?.locked&&o.rest<0&&o.d>-.8
+  const walk=!o.action&&!greet&&!v.storm?.locked&&o.rest<0&&o.d>-.8
   o.walk+=(Number(walk)-o.walk)*min(1,dt*7)
   const pace={Tara:.91,Dev:.84,Mira:.71}[o.name]
-  o.d-=dt*pace*o.walk;o.step+=dt*pace*5.8*o.walk
+  const oldD=o.d
+  o.d-=dt*pace*o.walk
+  p.userData.stride=1.18*p.scale.y
+  o.step+=hypot(o.d-oldD,course(o.d)-course(oldD))*2*pi/p.userData.stride
   const X=course(o.d)+side*1.06
   p.position.set(X,elevation(o.d,true),-o.d)
   o.shadow.position.copy(p.position);o.shadow.position.y+=.023;o.shadow.rotation.x=-pi/2
   const direction=greet?Math.atan2(x-X,o.d-dist):Math.atan2(course(o.d-1)-course(o.d),1)
   p.rotation.y+=Math.atan2(sin(direction-p.rotation.y),cos(direction-p.rotation.y))*min(1,dt*5)
-  p.pose(o.step,o.walk,clock)
+  pole10(p,o.step,o.walk)
+  p.rig.head.rotation.set(0,0,0)
   p.rig.head.rotation.y+=.23*sin(t*.88+side)
   if(greet&&!o.wasNear)o.hello=t
   o.wasNear=greet
@@ -613,17 +578,18 @@ function ridgeWeather(v,dt){
   const wave=greet?smooth(0,.62,age)*(1-smooth(2.15,3.04,age)):0
   const ease=1-Math.exp(-dt*8)
   o.waving=(o.waving||0)+(wave-(o.waving||0))*ease
-  o.checking=(o.checking||0)+(Number(!greet&&o.rest>0)-(o.checking||0))*ease
-  const l=p.rig.limbs[0],watch=o.checking
-  l.arm.rotation.x+=(-.66-l.arm.rotation.x)*watch
-  l.elbow.rotation.x+=(-1.87-l.elbow.rotation.x)*watch
-  p.rig.head.rotation.x+=.46*watch
-  if(o.waving>.001){
-   helloGesture(l,o.waving,age*({Tara:1.18,Dev:.84,Mira:1.02}[o.name]))
-   p.rig.head.rotation.x+=.085*o.waving*sin(4.1*age)
-   p.rig.torso.rotation.z-=.047*o.waving
+  const busy=greet||v.storm?.locked||!p.visible
+  if(busy&&o.action){finishBreak(v,o.action);o.action=null}
+  if(!busy&&o.rest>0&&o.walk<.1&&!o.rested){
+   o.rested=true
+   o.turn??=o.id
+   o.action=makeBreak(v,'guest'+p.id,'thmg'[o.turn++%4],p)
   }
-  pole10(p,o.step,o.walk)
+  if(o.rest<=0)o.rested=false
+  if(o.action){
+   if(gesture(v,o.action,dt))o.action=null
+  }else p.userData.setAction(o.waving>.25&&age<2.4?'wave':null)
+  p.pose(o.step,o.walk,clock)
  }
 }
 function visitTourists(v){
@@ -640,7 +606,7 @@ function visitTourists(v){
   document.body.classList.add('cinema')
   $('walk').hidden=true;$('dialog').hidden=$('sceneLabel').hidden=false
   $('sceneLabel').textContent='On the trail  /  '+o.name
-  o.p.stick10.visible=false
+  o.p.userData?.setGrip?.(null)
   function sayTourist(id,line,next){
    sceneState.actor=id;sceneState.start=clock;sceneState.choose=false
    $('speaker').textContent=id===0?'Arjun':o.name
@@ -687,6 +653,7 @@ function touristFrame(){
   if(!q.choose&&actor!==id)p.rig.head.rotation.x+=.075*sin(age*4.3)*smooth(.25,.7,age)
   if(!id&&!q.choose&&$('words').textContent.startsWith('Happy trekking!')){
    helloGesture(p.rig.limbs[0],smooth(0,.55,age)*(1-smooth(1.55,2.25,age)),age)
+   if(p.userData?.setAction)p.userData.setAction('wave')
   }
  }
  const drift=smooth(0,4,t)

@@ -14,6 +14,7 @@ function direct(X,d,y){
  for(const id of [subject,other]){
   const sign=id===subject?s:-s
   positionActor(id,X-sign*gap,d,sign*(wide?1.05:1.15),0,0,sit)
+  if(party[id].userData?.setAction)party[id].userData.setAction(sit?'sit':id===focus?'talk':'listen')
   perform(party[id],id,id===focus,sign,clock)
  }
  const center=X-s*gap,h=party[subject].position.y+party[subject].scale.y*(sit?1.18:1.6)
@@ -35,40 +36,20 @@ function direct(X,d,y){
 }
 function grove(){
  const group=joint(decoration,'Singalila bamboo grove')
- const stems=[],leaves=[],rings=[]
+ // Real textured bamboo clusters (Objaverse + 0 A.D.) flanking the misty forest trail
+ const clumpsA=[],clumpsB=[]
  let state=357
  const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
- function stick(list,a,b,r,color){
-  let obj=new T.Object3D()
-  obj.position.lerpVectors(a,b,.5);obj.scale.set(r,a.distanceTo(b),r)
-  obj.quaternion.setFromUnitVectors(new V(0,1,0),b.clone().sub(a).normalize())
-  obj.updateMatrix();list.push([obj.matrix,color])
+ for(let side of [-1,1])for(let i=0;i<34;i++){
+  let z=i*.92-2,X=course(z)+side*(2.05+rand()*2.8)
+  let y=height(X,z)-.18
+  const h=5.5+rand()*4.5
+  const entry={x:X,y,z:-z,sx:h*.9,sy:h,sz:h*.9,rotY:rand()*6.28}
+  if(i%3===0)clumpsB.push(entry)
+  else clumpsA.push(entry)
  }
- for(let side of [-1,1])for(let i=0;i<62;i++){
-  let z=i*.5-2,X=course(z)+side*(1.89+rand()*1.9)
-  let a=new V(X,height(X,z)-.36,-z)
-  if(i%6===0){
-   let b=a.clone().add(new V(side*.45,12,0))
-   stick(stems,a,b,.23,0x473b29)
-   stick(stems,a,a.clone().lerp(b,.18),.246,0x485335)
-  }
-  for(let j=0;j<3;j++){
-   let last=a.clone(),lean=rand()*2.42,L=4+rand()*3
-   for(let k=1;k<=6;k++){
-    let t=k/6,b=a.clone().add(new V(-side*t*t*lean,t*L-t*t*1.14,t*(j-1)))
-    stick(stems,last,b,.026,rand()<.55?0x7c8044:0x526333)
-    stick(rings,b,b.clone().lerp(last,.032),.032,0x393d20)
-    if(k>=4||k===1)for(let q=0;q<5;q++)
-     stick(leaves,b,b.clone().add(new V(rand()-.5,rand()*.8-.3,rand()-.5)),.072,rand()<.6?0x47622c:0x81903c)
-    last=b
-   }
-  }
- }
- for(const [geo,list] of [[new T.CylinderGeometry(.89,1,1,6),stems],[new T.CylinderGeometry(1,1,1,5),rings],[new T.OctahedronGeometry(.68),leaves]]){
-  const batch=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),list.length)
-  list.forEach(([matrix,col],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,new T.Color(col))})
-  group.add(batch)
- }
+ M3D.scatterInstanced(group,'models/env/bamboo_ob.glb',clumpsA,{foliage:true,nature:true,sink:.06})
+ M3D.scatterInstanced(group,'models/env/bamboo_0ad.glb',clumpsB,{foliage:true,nature:true,sink:.06})
  gate=0;markers=[]
  for(const [i,z] of [6,13,20].entries()){
   const side=[-1,1,-1][i],X=course(z)+side*1.42
@@ -78,7 +59,7 @@ function grove(){
   block3(post,0x392d25,0,1.34,.07,.058,.19,.02)
   markers.push({z,side,tag})
  }
- scene.fog.density=.058
+ scene.fog.density=.052
 }
 function findBlaze(){
  let m=markers[gate]
@@ -107,7 +88,7 @@ function interlude(e){
  }
  if(!fire)for(let i=-4;i<=4;i++)block3(root,wood,0,-.061,i*.196,3,.115,.191)
  if(tea){
-  obj.pour=joint(root,'Kettle',-.41,.44,0)
+  obj.pour=joint(root,'Kettle',-.31,.44,0)
   const steel=0x506370
   cyl(obj.pour,steel,-.22,.015,0,.126,.21,.163)
   cyl(obj.pour,0x21252a,-.22,.131,0,.114,.035)
@@ -124,8 +105,8 @@ function interlude(e){
   }
  }else if(fire){
   root.position.y=y+.07
-  for(let i=0;i<12;i++)oval(root,0x5b5955,.43*cos(i*pi/6),.06,.43*sin(i*pi/6),.14,.114,.113)
-  for(let i=0;i<7;i++)cyl(root,wood,0,.12+i*.019,0,.052,.65).rotation.set(0,i*1.76,1.36,'YXZ')
+  for(let i=0;i<10;i++)oval(root,0x5b5955,.43*cos(i*pi/5),.06,.43*sin(i*pi/5),.14,.114,.113)
+  M3D.placeModel(root,'models/props/campfire.glb',{name:'CampfireLogs',x:0,y:.02,z:0,height:.52,prop:true,emissive:0xff4408,emissiveIntensity:.35})
   const emberMap=paint(96,128,c=>{
    const g=c.createRadialGradient(48,82,0,48,82,48)
    g.addColorStop(0,'#fffbec');g.addColorStop(.42,'#ffb85fb5');g.addColorStop(1,'#f0590700')
@@ -169,13 +150,13 @@ function releaseWrap(){
 }
 function act(){
  const o=take
- if(!o||o.done||paused||o.flash>.2||o.kind==='fall')return
+ if(!o||o.done||paused||o.flash>(o.kind==="tea"?0:.2)||o.kind==='fall')return
  const tea=o.kind==='tea',fire=o.kind==='fire'
  if(abs(o.level-o.target)>.14){
   $('words').textContent=tea?'Steady the kettle. Press E in the gold band.':fire?'Wait for the gold band to strike again.':'Too loose or too tight. Aim for the gold band.'
   note(130,.2,.1);return
  }
- if(tea)o.parts[o.score].material=surface(0xc37936)
+
  if(o.kind==='wrap')o.parts[o.score].visible=true
  o.score++;o.flash=.57;chime()
  if(fire)o.caption.textContent='Feed the flame'
@@ -215,10 +196,18 @@ function detailFrame(dt){
   cam.position.set(X+.09*sin(t*.63),o.root.position.y+(fire?.95:.87),-d+(innerWidth<innerHeight?1.92:1.36))
   cam.lookAt(X,o.root.position.y+(fire?.23:tea?.17:.094),-d)
   if(tea){
-   const n=min(2,o.score-(o.flash>0?1:0))
-   o.pour.position.x=(n-1)*.31-.079
-   o.pour.rotation.z=o.flash>0?-.86:-.25
-   o.jet.position.x=(n-1)*.31;o.jet.visible=o.flash>0
+   const pouring=o.flash>0,n=min(2,o.score-Number(pouring))
+   const progress=1-o.flash/.57
+   const tilt=smooth(0,.28,progress)*(1-smooth(.74,1,progress))
+   const angle=o.pour.rotation.z=-.25-.76*tilt
+   const center=(n-1)*.31
+   o.pour.position.x+=(center+.1*sin(angle)-o.pour.position.x)*(1-Math.exp(-18*dt))
+   const tip=o.pour.position.y+.1*cos(angle)
+   o.jet.visible=tilt>.4
+   o.jet.position.set(o.pour.position.x-.1*sin(angle),(tip+.145)/2,0)
+   o.jet.scale.set(tilt,(tip-.145)/.36,tilt)
+   if(pouring&&progress>.2)o.parts[n].material=surface(0xc37936)
+   if(!pouring&&o.score)o.parts[o.score-1].material=surface(0xc37936)
   }
   if(fire){
    let strength=.25*o.score

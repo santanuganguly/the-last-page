@@ -17,14 +17,21 @@ button:hover,button.on{color:#142432;background:#ffc980}
 </style></head><body>
 <canvas id="c"></canvas><aside><small id="count"></small><h1 id="person"></h1><p id="bio"></p><p id="tip">Drag to rotate · Scroll to zoom</p></aside><nav id="people"></nav>
 <footer><button id="walk">Walk</button><button id="rest">Rest</button><button id="detail">Portrait</button><button id="back">Backpack</button><button id="full">Full body</button></footer>
-<script src="three.js"></script><script>
+<script src="three.js"></script><script src="meshopt_decoder.js"></script><script src="dogloader.js"></script><script src="models3d.js"></script><script>
 const T=THREE,V=T.Vector3,{sin,cos,abs,min,max}=Math,pi=Math.PI
+const clamp=(v,a,b)=>min(b,max(a,v))
+let software=false,mode='cast',visual='cast'
 function texture(f){let t=new T.TextureLoader().load(f);t.colorSpace=T.SRGBColorSpace;return t}
 </script><script src="faces.js"></script><script src="cast.js"></script><script src="morphs.js"></script><script src="lines.js"></script><script src="acting.js"></script><script>
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(36,1,.02,30),r=new T.WebGLRenderer({canvas:c,antialias:true,alpha:true})
-scene.add(new T.HemisphereLight(0xfff5ee,0xa6c8ee,1.43))
-for(let [x,y,z,v,col] of [[-3,4,4,2.06,0xffe1bf],[1,3,-2,3.5,0xffd199],[2,0,1,.56,0xc4ddff]]){
- let sun=new T.DirectionalLight(col,v);sun.position.set(x,y,z);scene.add(sun)
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.06
+scene.add(new T.HemisphereLight(0xfff5ee,0xa6c8ee,1.35))
+const floor=new T.Mesh(new T.CircleGeometry(2.2,32),new T.MeshStandardMaterial({color:0x2b3a44,roughness:.95}))
+floor.rotation.x=-pi/2;floor.receiveShadow=true;scene.add(floor)
+for(let [x,y,z,v,col] of [[-3,5,4,2.4,0xffe1bf],[2,3,-2,2.2,0xffd199],[2,1,2,.7,0xc4ddff]]){
+ let sun=new T.DirectionalLight(col,v);sun.position.set(x,y,z)
+ if(x<0){sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005}
+ scene.add(sun)
 }
 let people3=names.map((_,i)=>human(i)),id=0,angle=.27,anim=0,zoom=0,dragging=false
 let descriptions=['26 · The organiser. He kept the missed call to himself.','25 · Photographer. Rohan’s sister carries his notebook up the mountain.','26 · He talks most when he’s afraid.','27 · A medical intern who could use some help herself.','52 · A guide who knows the sound of someone waiting.','The guide who raises the alarm when the friends go missing.']

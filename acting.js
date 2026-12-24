@@ -314,6 +314,9 @@ function perform(root,id,speaker,side,t){
  const frown=sat((firm?.55:grief?.4:.08)+.08*sin(t*1.4))
  const smile=levity?.4+.12*sin(t*1.6):.056
  facePose(p,blink,lift,frown,smile,gaze,down)
+ if(root.userData?.setAction){
+  root.userData.setAction(voicing?'talk':'listen')
+ }
  let inhalation=sin(t*2.37+id)
  let shift=sin(.97*t+offset)
  base.position.x=.015*shift
@@ -348,6 +351,7 @@ document.getElementById('world')?.before(scenery)
 let shotKey='',shotScene=null
 function drawCast(){
  const key=[innerWidth,innerHeight,world.width,world.height,cutKey,eventNow.ch].join('/')
+ for(const p of party)if(p.userData?.ensureLayer1)p.userData.ensureLayer1()
  if(shotKey!==key||shotScene!==scene){
   shotScene=scene;shotKey=key
   for(const p of party)p.traverse(o=>o.layers.enable(1))
@@ -359,6 +363,7 @@ function drawCast(){
   scenery.getContext('2d').drawImage(world,0,0)
   party.forEach((p,i)=>p.visible=visible[i])
  }else decoration.traverse(o=>{if(o.isLight)o.layers.enable(1)})
+ for(const p of party)if(p.visible)p.traverse(o=>{if(!o.layers.isEnabled(1))o.layers.enable(1)})
 
  scenery.hidden=false
  scenery.style.transform='translate('+(-yaw*4)+'%,'+(pitch*10)+'%) scale(1.14)'

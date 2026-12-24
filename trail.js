@@ -12,6 +12,14 @@ function height(x,d,ground=false){
   for(const f of flights)recess=max(recess,smooth(f.start-.34,f.start+.16,d)*(1-smooth(f.end-.21,f.end+.15,d)))
   center=floor-recess*.154
  }
+ // Snow settles into a continuous slope beside the discrete stone treads.
+ let bankFloor=.026*d-(at===6&&eventNow?.task==="jaubari"?.126*d:0)
+ for(const f of flights){
+  bankFloor+=f.rise*clamp((d-f.start)/f.depth+.5,0,f.n)-.026*clamp(d-f.start,0,f.end-f.start)
+ }
+ const bankBlend=smooth(1.12,1.72,a)
+ center+=(bankFloor-center)*bankBlend
+ floor+=(bankFloor-floor)*bankBlend
  const mix=smooth(1.19,1.92,a)
  const ripple=.12*sin(x*2.3+d*.74)+.09*cos(2.65*x-d)+.074*cos(d*2)
  let y=center+(floor-center+ripple+.13)*mix+min(3,edge)*(.14+.09*cos(d*.66+x)+.05*sin(d*3.2))+(r>0?.38:-.89)*max(0,edge-1.4)
@@ -30,7 +38,7 @@ function texture(f,normal=false){
 const snowMap=texture('snow.jpg'),bump=texture('normal.jpg',true),rockMap=texture('rock.jpg')
 function resize(){
  flakes.width=innerWidth;flakes.height=innerHeight
- if(ren){ren.setPixelRatio(min(devicePixelRatio,[.6,1,1.65][save.quality],(software?[500,mode==="menu"||at===9?1110:800,1440]:[1000,1800,2650])[save.quality]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
+ if(ren){ren.setPixelRatio(min(devicePixelRatio,[.58,.95,1.35][save.quality],(software?[500,mode==="menu"||at===9?1110:800,1440]:[1000,1800,2650])[save.quality]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
  if(fallback){world.width=innerWidth;world.height=innerHeight}
 }
 onresize=resize;resize()
@@ -67,7 +75,12 @@ function rendererReady(){
   software=info&&/swiftshader|llvmpipe/i.test(probe.getParameter(info.UNMASKED_RENDERER_WEBGL))
   probe.getExtension('WEBGL_lose_context')?.loseContext()
  }
- ren=new T.WebGLRenderer({canvas:world,alpha:true,antialias:!software,powerPreference:'high-performance'});cam=new T.PerspectiveCamera(66,1,.045,100)}
+ ren=new T.WebGLRenderer({canvas:world,alpha:true,antialias:!software,powerPreference:'high-performance'})
+ ren.shadowMap.enabled=true
+ ren.shadowMap.type=T.PCFSoftShadowMap
+ ren.toneMapping=T.ACESFilmicToneMapping
+ ren.toneMappingExposure=1.08
+ cam=new T.PerspectiveCamera(66,1,.045,100)}
  catch{fallback=world.getContext('2d');resize();return}
  let gl=ren.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info')
  software=info&&/swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
@@ -75,25 +88,34 @@ function rendererReady(){
  }
  return !!ren
 }
+let sunLight,sunDir=new V(-.52,.62,-.38).normalize()
 function initScene(){
  if(!rendererReady())return
  if(scene){party.forEach(o=>o.removeFromParent())}
- if(scene)scene.traverse(o=>{if(o.userData.ownMap)o.material.map.dispose();if(o.isInstancedMesh)o.dispose();if(o.isMesh)o.geometry.dispose();if(o.material)o.material.dispose()})
+ if(scene)M3D.safeDispose(scene)
  scene=new T.Scene();flagCloth=[];smoke=null
  let storm=at>=11&&at<=15,late=at===17
- scene.fog=new T.FogExp2(storm?0x516c86:late?0xffd5b8:0xb5cbd7,storm?.065:late?.021:.022)
- scene.add(new T.HemisphereLight(storm?0x8eb5dd:0xc4dcff,0x687489,storm?.54:1.32))
- let sun=new T.DirectionalLight(storm?0xbed4fa:0xffdfb7,storm?.35:2.42)
- sun.position.set(-12,8,-6);scene.add(sun)
- lampOn=storm;lamp=new T.SpotLight(0xffda98,0,18,.59,.68,1.34);scene.add(lamp,lamp.target);lampUI()
+ scene.fog=new T.FogExp2(storm?0x58718a:late?0xf2cfb3:0xb9ceda,storm?.058:late?.024:.026)
+ scene.add(new T.HemisphereLight(storm?0x93b6db:0xd2e5ff,storm?0x455161:0x6d716a,storm?.68:1.25))
+ let sun=sunLight=new T.DirectionalLight(storm?0xc4d6f0:late?0xffcfa0:0xffe4c2,storm?.62:2.65)
+ sunDir.set(late?-.32:-.64,late?.34:.58,late?-.88:-.42).normalize()
+ sun.position.copy(sunDir).multiplyScalar(55)
+ M3D.setupSunLight(sun,storm,at===14)
+ scene.add(sun);scene.add(sun.target)
+ lampOn=storm;lamp=new T.SpotLight(0xffda98,0,22,.62,.68,1.25);scene.add(lamp,lamp.target);lampUI()
  if(at===14){
-  scene.fog.color.setHex(0x101f39);scene.fog.density=.045
-  sun.intensity=.19;scene.children[0].intensity=.24
+  scene.fog.color.setHex(0x101f39);scene.fog.density=.048
+  sun.intensity=.34;sun.color.setHex(0x88aae0);scene.children[0].intensity=.36
  }
  let shadeSpots=objects.filter(o=>o.n===4)
  let plane=new T.PlaneGeometry(50,110,software?92:184,software?190:365),p=plane.attributes.position,colors=[],uv=plane.attributes.uv
  for(let i=0;i<p.count;i++){
  let X=p.getX(i),d=p.getY(i)+45,R=X-course(d),y=height(X,d,true)
+ if(!greenTrail()){
+  const edge=abs(R)-(1.11+.12*sin(d*.79)+.065*sin(d*2.13))
+  const drift=Math.exp(-Math.pow((edge-.48)/.58,2))*(.075+.055*sin(d*.71+R)+.03*cos(d*1.83))
+  y+=max(0,drift)*smooth(.02,.36,edge)
+ }
  p.setXYZ(i,X,y,-d);uv.setXY(i,X/3,d/3)
  let k=.93+.07*sin(X+d*.36)
  k*=.87+.13*random()
@@ -110,24 +132,25 @@ function initScene(){
  plane.setAttribute('color',new T.Float32BufferAttribute(colors,3));plane.computeVertexNormals()
  groundShader(plane)
  if(software){snowMap.anisotropy=1;rockMap.anisotropy=1;bump.anisotropy=1}
- let stone=new T.MeshLambertMaterial({map:rockMap,color:0x77716a}),cap=new T.MeshLambertMaterial({map:snowMap})
+ // Real textured granite boulders & rocks (0 A.D. + Objaverse CC-BY/CC-BY-SA)
+ const rockGroups={big:[],large:[],med:[],small:[],alt:[]}
  for(let o of objects){
- let {n,x:X,d,s}=o
- if(n===3)continue
- if(n===4){
- let g=new T.IcosahedronGeometry(1,software?2:4),p=g.attributes.position
- for(let i=0;i<p.count;i++){let a=p.getX(i),b=p.getY(i),c=p.getZ(i);let m=1+sin(6*a+2*c)*.107+.032*cos(b*13+c*4)+.044*sin(a*18-b*2+c*5)
- p.setXYZ(i,a*m,b*.75*m+.08*sin(a*5+c*3),c*m)}
- g.computeVertexNormals()
- let normals=g.attributes.normal
- for(let i=0;i<p.count;i++)normals.setXYZ(i,p.getX(i),p.getY(i)*1.4,p.getZ(i))
- let y=height(X,d)-.16*s
- let rock=mesh(g,stone,X,y,d);rock.scale.set(s,s,s*.85)
- let sg=g.clone(),q=sg.attributes.position
- for(let j=0;j<q.count;j++)q.setY(j,q.getY(j)*.93+.06*cos(q.getX(j)*5+q.getZ(j)*2))
-
- let top=mesh(sg,greenTrail()?stone:cap,X,y+s*.185,d);top.scale.set(s*.97,s*.97,s*.826)
- }}
+  let {n,x:X,d,s}=o
+  if(n!==4)continue
+  const y=height(X,d)-(s>1.0?.58:.36)*s
+  const entry={x:X,y,z:-d,sx:s*1.25,sy:s*.92,sz:s*1.12,rotY:random()*6.28}
+  if(s>1.5)rockGroups.big.push(entry)
+  else if(s>1.0)rockGroups.large.push(entry)
+  else if(s>0.6)rockGroups.med.push(entry)
+  else if(random()<.5)rockGroups.small.push(entry)
+  else rockGroups.alt.push(entry)
+ }
+ const rockTint=greenTrail()?0x9a9c8e:0xcbd6e2
+ M3D.scatterInstanced(scene,'models/env/granite_boulder.glb',rockGroups.big,{nature:true,tint:rockTint,sink:.16})
+ M3D.scatterInstanced(scene,'models/env/granite_large.glb',rockGroups.large,{nature:true,tint:rockTint,sink:.16})
+ M3D.scatterInstanced(scene,'models/env/granite_med.glb',rockGroups.med,{nature:true,tint:rockTint,sink:.14})
+ M3D.scatterInstanced(scene,'models/env/granite_small.glb',rockGroups.small,{nature:true,tint:rockTint,sink:.12})
+ M3D.scatterInstanced(scene,'models/env/rock_ob.glb',rockGroups.alt,{nature:true,tint:rockTint,sink:.14})
  // Two staggered boot prints at each bend lead to the next person.
  const prints=new T.MeshLambertMaterial({color:greenTrail()?0x675746:0x7588a1})
  for(let d=.4,i=0;d<mission.length-1;d+=.66,i++){

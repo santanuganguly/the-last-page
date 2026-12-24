@@ -1,0 +1,1 @@
+Copy these files into a backup copy of your game folder, replacing the matching files. Keep the existing assets, including models/posed/ from Wave-Fix. Open Hikers.html through your local server. The animation code is integrated into the game scripts. If you have newer local changes, merge those scripts before replacing them.

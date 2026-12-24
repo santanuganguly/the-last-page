@@ -79,3 +79,35 @@ GLB via AllenAI Objaverse. Scaled, positioned and animated at runtime.
 Version 11 / Trail conversations
 Arjun, Mira, Tara and Dev use 13 new Kokoro speech clips and timed facial animation.
 Press Y to wave. Press E near a tourist, then choose 1, 2 or 3 after the greeting.
+
+Real Textured 3D Character & Environment Overhaul
+- Human characters (Arjun, Meera, Kabir, Nisha, Pemba, Dawa, Tara [Female_Adult_07], Dev, Mira, Tea seller, Shopkeeper), shared 25-clip mocap animations, donkey, deer, pheasant, and swift birds:
+  Microsoft Rocketbox Avatar Library (Copyright (c) 2020 Microsoft, MIT License)
+  https://github.com/microsoft/Microsoft-Rocketbox
+  Converted web-optimized GLBs via rocketbox-threejs (MIT) & codepawl/rocketbox-avatars-glb (MIT).
+  https://github.com/ch-bas/rocketbox-threejs
+  https://huggingface.co/datasets/codepawl/rocketbox-avatars-glb
+  Meshopt decoder (MIT License) from meshoptimizer / Three.js r160.
+- Fir/winter fir/pine/cedar/birch/bamboo/fern/shrub foliage, granite peaks/cliffs/boulders, winter market stall, and mountain village houses:
+  0 A.D. (Wildfire Games), CC BY-SA 3.0 via codepawl/0ad-art-glb
+  https://huggingface.co/datasets/codepawl/0ad-art-glb
+- Timber lodge, pine/spruce/bamboo, rock, tents, campfire, lantern, wooden fence, bench, barrel, crate, kettle, backpack, and off-road mountain truck:
+  Sketchfab creators via AllenAI Objaverse / codepawl/objaverse-clean-glb (CC BY 4.0):
+  - Chinese House / timber lodge by noyou (https://sketchfab.com/3d-models/2bb6ef8d3a5a4019b00bf86bbacd96cc)
+  - Pine Tree, Spruce, Bamboo by evolveduk (https://sketchfab.com/3d-models/d45218a3fab349e5b1de040f29e7b6f9)
+  - Day1_tent by Muru (https://sketchfab.com/3d-models/f6da1cc219194a35a8cf1df904261a88)
+  - Tent by alexxx_xarchenko (https://sketchfab.com/3d-models/f6fef44f1e11487e8aec68123042cf03)
+  - Campfire by Tactical_Gamer (https://sketchfab.com/3d-models/fb573067b02f49e193e293b6112e7712)
+  - Old kerosene / oil lamp by Scritta (https://sketchfab.com/3d-models/ed58301fd5854d9ab6341f9c86c97008)
+  - Wooden Old Fence by BytesCrafter (https://sketchfab.com/3d-models/1f4b998025224824a2a63875baad08a8)
+  - Bench_1 by Sirenko (https://sketchfab.com/3d-models/e941bde3aea74a2a8c42d2bea259e86c)
+  - GAZ-66 Offroad Truck by Yo.Ri (https://sketchfab.com/3d-models/1cc3374ed6874124991c8058ec79c3d3)
+  - Market Stall by Kisielev Mikhail (https://sketchfab.com/3d-models/6bb15dc7056241bfac6ee747fc866e45)
+  - Basic Barrel 2.0 by Blender3D (https://sketchfab.com/3d-models/fefbc3fbb732449fb002937abd2a55ac)
+  - Apple Crate by Becca Hallstedt (https://sketchfab.com/3d-models/4e5f481fd1894c788d94bc0f88254551)
+  - Vintage Kettle by nadia_sob (https://sketchfab.com/3d-models/0047fa5e44334d3e9bd171ad2bf95ff5)
+  - Backpack low-poly by dimaponomar2019 (https://sketchfab.com/3d-models/d7225bdd1d6c42d992485d72438cab28)
+  - Rucksack by sudreyskr (https://sketchfab.com/3d-models/ba8cd12090ce40ca8a649cf6d8cf8096)
+  - Broom by JmPrsh153 (https://sketchfab.com/3d-models/3c16a94db7bd4ea8946896824a46b193), shaft re-aligned vertically in Blender
+  - Trekking pole (models/props/trekking_pole.glb), BVH-fitted shoulder/sternum/hip straps (PackRig), Nisha first-aid pouch, and donkey wool saddle blanket/panniers/girth (SaddleGear) created and rigged in Blender 5.2
+  - Low poly rock by ericdraw (https://sketchfab.com/3d-models/ef88685dfc8c4942ab1c995b07fd10a2)

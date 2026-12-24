@@ -1,0 +1,16 @@
+THE LAST PAGE OF SANDAKPHU  /  HIKER UPDATE
+
+Extract the contents into a copy of your latest antigravity folder, alongside
+index.html. Merge the models folder and replace matching scripts. Keep your
+other models, sound, textures and game files.
+
+Start your usual local web server in that folder. Open Hikers.html through
+the server to use the supplied posed models. Select Try the trail.
+Opening index.html normally prefers your original skinned characters and
+clips when available. It uses the uploaded models if those are missing.
+
+The supplied posed meshes are animated in the browser by trek.js.
+They have approximate skin weights and no facial animation clips. The shop
+characters retain their baked working poses with subtle body movement.
+The pack donkey keeps the game's idle behavior. The update does not remove
+existing game assets. It removes duplicated runtime work and debug overlays.

@@ -31,84 +31,52 @@ function tuft(frosted){
  })
 }
 function addForest(trees,snowfall){
- if(!pineNeedles){pineNeedles=tuft(false);frost=tuft(true)}
- let v=[],uv=[],col=[],indices=[]
- let trunks=new T.InstancedMesh(new T.CylinderGeometry(.014,.153,1,7),new T.MeshLambertMaterial({color:0x493a31}),trees.length)
- const dummy=new T.Object3D()
+ if(!trees.length)return
+ // Replace alpha-cutout billboard tufts with real textured 3D conifer, cedar & birch GLBs
+ const buckets=snowfall
+  ?{'models/env/fir_winter.glb':[],'models/env/spruce.glb':[],'models/env/cedar.glb':[]}
+  :{'models/env/fir_tree.glb':[],'models/env/pine_tall.glb':[],'models/env/pine_aleppo.glb':[],'models/env/cedar.glb':[],'models/env/birch.glb':[],'models/env/fir_sapling.glb':[]}
+ const keys=Object.keys(buckets)
  for(let [i,o] of trees.entries()){
-  let {x:X,d,s}=o,y=height(X,d)-.33
-  dummy.position.set(X,y+s*.5,-d);dummy.scale.set(s*.12,s,s*.12);dummy.updateMatrix();trunks.setMatrixAt(i,dummy.matrix)
-  let n=software&&save.quality<2&&abs(X-course(d))>8?9:s>6?17:13,phase=random()*6.28,spread=.16+random()*.065
-  for(let j=0;j<n;j++){
-   let b=1-(1-j/n)**1.39,radius=s*spread*(1-b*.88),by=y+s*(.16+.84*b)
-   let count=n===9?4:j>n-3?5:7
-   for(let k=0;k<count;k++){
-    let a=phase+2*pi*k/count+j*2.39+random()*.35,dx=cos(a),dz=sin(a),r=radius*(.77+.34*random()),w=r*.62
-    let drop=(.33+.49*random())*r,lift=s*(.017+.04*random())
-    let light=(.58+.54*b+random()*.26)*(.88-.39*dx)
-    let base=v.length/3
-    for(let t of [0,.58,1]){
-     let cx=X+t*dx*r,cz=-d+t*dz*r,cy=by+lift-(t===0?0:t<1?drop*.91:drop)
-     for(let m of [-1,0,1]){
-      v.push(cx-dz*w*m*(1-.25*t),cy-abs(m)*w*.46,cz+dx*w*m*(1-.25*t))
-      uv.push((m+1)/2,t)
-      let f=light*(.42+.7*t)
-      col.push(f,f,f)
-     }
-    }
-    for(let n of [0,1,3,4]){
-     let l=base+n
-     indices.push(l,l+1,l+3,l+3,l+1,l+4)
-    }
-   }
-  }
+  let {x:X,d,s}=o,y=height(X,d)-.28
+  const k=keys[(i*7+Math.floor(abs(X*3+d)))%keys.length]
+  const h=max(3.6,s*(k.includes('sapling')?.72:k.includes('cedar')?.96:k.includes('birch')?.84:1.05))
+  buckets[k].push({x:X,y,z:-d,sx:h*(.92+random()*.18),sy:h,sz:h*(.92+random()*.18),rotY:random()*6.28})
  }
- scene.add(trunks)
- let geo=new T.BufferGeometry()
- for(let [key,data,size] of [['position',v,3],['uv',uv,2],['color',col,3]])geo.setAttribute(key,new T.Float32BufferAttribute(data,size))
- geo.setIndex(indices)
- mesh(geo,new T.MeshBasicMaterial({map:snowfall?frost:pineNeedles,side:T.DoubleSide,alphaTest:.41,vertexColors:true}),0,0,0)
+ for(const [url,list] of Object.entries(buckets)){
+  if(list.length)M3D.scatterInstanced(scene,url,list,{foliage:true,nature:true,sink:.04,tint:snowfall&&url.includes('cedar')?0xb7c9db:snowfall&&url.includes('spruce')?0xc8d9ea:null})
+ }
 }
 function floorCover(){
- let pos=[],colors=[]
- for(let i=0;i<1250;i++){
-  let d=random()*(mission.length+12),X=course(d)+(random()<.5?-1:1)*(1.42+random()*4.6),h=.06+.34*random()**2
-  if(at===4&&X>2&&d>6&&d<16)continue
-  if(at>7&&random()<.73)continue
-  for(let j=0;j<12;j++){
-   let a=X+(random()-.5)*.48,b=d+random()*.43,y=height(a,b)-.065,r=h*(.54+.7*random()),w=.008+random()*.013
-   pos.push(a-w,y,-b,a+w,y,-b+.012,a+(random()-.26)*r,y+r,-b+random()*.1)
-   let k=.094+.32*random()
-   colors.push(.035,.025,.012,.09,.07,.02,k,k*.76,k*.4)
-  }
+ const ferns=[],bushes=[],stones=[]
+ for(let i=0;i<(software?180:360);i++){
+  let d=random()*(mission.length+12),X=course(d)+(random()<.5?-1:1)*(2.25+random()*5.8)
+  if(at===4&&X>1.5&&d>5&&d<24)continue
+  if(at>7&&random()<.55)continue
+  let y=height(X,d)-.03
+  const r=random()
+  if(r<.42)ferns.push({x:X,y,z:-d,scale:.17+.15*random(),rotY:random()*6.28})
+  else if(r<.72)bushes.push({x:X,y,z:-d,scale:.42+.48*random(),rotY:random()*6.28})
+  else stones.push({x:X,y:y-.02,z:-d,scale:.15+.28*random(),rotY:random()*6.28})
  }
- let geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
- mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),0,0,0)
+ const tint=greenTrail()?0x9eb878:0x9fb0ba
+ M3D.scatterInstanced(scene,'models/env/fern_0ad.glb',ferns,{foliage:true,tint,castShadow:false})
+ M3D.scatterInstanced(scene,'models/env/bush_0ad.glb',bushes,{foliage:true,tint:greenTrail()?0x8da66e:0xa8bac7,castShadow:true})
+ M3D.scatterInstanced(scene,'models/env/rock_gray.glb',stones,{nature:true,tint:greenTrail()?0x8b8e80:0xc5d2de,castShadow:false})
 }
 function groundShader(plane){
  if(shadowAtlas)shadowAtlas.dispose()
- shadowAtlas=paint(1024,2048,c=>{
-  c.fillStyle='white';c.fillRect(0,0,1024,2048);c.scale(1024/50,2048/110);c.translate(25,65)
+ shadowAtlas=paint(512,1024,c=>{
+  c.fillStyle='white';c.fillRect(0,0,512,1024);c.scale(512/50,1024/110);c.translate(25,65)
   for(let o of objects){
    let {x:X,d,s}=o
    c.save();c.translate(X,-d);c.rotate(.47)
-   c.fillStyle='#142a4270';c.beginPath();c.ellipse(0,0,s*(o.n===4?1:.21),s*(o.n===4?.9:.19),0,0,7);c.fill()
-   if(o.n===3){
-    c.fillStyle='#253c558c';c.fillRect(0,-.11,s*1.45,.22)
-    for(let j=0;j<30;j++){
-     let t=.15+j/36
-     c.beginPath();c.moveTo(t*s*1.43,0)
-     for(let i=-8;i<=8;i++)c.lineTo(t*s*1.43+(.07+random()*.1-abs(i)*.03)*s,i*(1-t)*.035*s)
-     c.fill()
-    }
-   }
+   c.fillStyle='#5f748855';c.beginPath();c.ellipse(0,0,s*(o.n===4?.85:.24),s*(o.n===4?.78:.24),0,0,7);c.fill()
    c.restore()
   }
-  if(at===4){c.fillStyle='#142337a0';c.fillRect(2,-14.1,10,7)}
  })
  shadowAtlas.colorSpace=T.NoColorSpace
- let m=new T.MeshPhongMaterial({map:snowMap,specular:0x070809,normalMap:bump,normalScale:new T.Vector2(.65,.65),vertexColors:true})
+ let m=new T.MeshStandardMaterial({map:snowMap,roughness:.93,metalness:0,normalMap:bump,normalScale:new T.Vector2(.7,.7),vertexColors:true})
  let earthAmount=greenTrail()?1:eventNow?.task==='jaubari'?.48:.025
  m.onBeforeCompile=shader=>{
   shader.uniforms.route={value:at};shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount}
@@ -117,20 +85,27 @@ function groundShader(plane){
    vec2 v=vMapUv*3.;
    vec3 peat=texture2D(earthTex,vMapUv*1.18).rgb;
    float a=texture2D(earthTex,vMapUv*.32).r;
-   float mixFactor=smoothstep(.23,.42,a+earthAmount*.24+peat.r*.31);
-   float crystals=texture2D(earthTex,vMapUv*9.).g;
-   vec3 ice=diffuseColor.rgb*vec3(.87,.945,1.)*(.97+.12*crystals)+vec3(.034,.041,.052);
-   vec3 soil=peat*vec3(1.25,1.3,.85);
-   float settled=smoothstep(.16,.52,peat.r+a*.58+earthAmount*.35);
-   diffuseColor.rgb=mix(ice,soil,earthAmount>.7?.96:mixFactor*min(earthAmount*2.12,1.));
-   float verge=smoothstep(1.25,2.3,abs(v.x-(2.7*sin(v.y*.129+route)+1.15*sin(v.y*.23))));
-   if(earthAmount>.9)diffuseColor.rgb*=mix(vec3(1.),vec3(.54,1.56,.46),verge);
-   diffuseColor.rgb+=vec3(.2)*smoothstep(.32,.5,crystals)*(1.-settled);
+   // Metre-based coverage follows the winding footpath, with irregular thaw edges.
+   float centre=2.7*sin(v.y*.129+route)+1.15*sin(v.y*.23);
+   float side=abs(v.x-centre);
+   float grain=texture2D(earthTex,vMapUv*7.7).g;
+   float drift=texture2D(earthTex,vMapUv*.67+vec2(.31,.17)).g;
+   float edge=1.04+.11*sin(v.y*.79)+.08*sin(v.y*2.13)+.24*(a-.45)+.13*(grain-.5);
+   float shoulder=smoothstep(edge-.22,edge+.45,side);
+   float fleck=smoothstep(.52,.71,grain*.64+a*.5);
+   float settled=clamp(shoulder*.94+(1.-shoulder)*fleck*.25,0.,1.);
+   if(earthAmount>.7)settled*=.035;
+   vec3 ice=vec3(.76,.82,.85)*(.91+.14*grain+.07*drift);
+   vec3 soil=peat*vec3(.77,.72,.64);
+   float grit=(1.-smoothstep(.0,.47,abs(side-edge)))*(1.-fleck);
+   vec3 dirty=mix(ice,vec3(.35,.34,.30),grit*.38);
+   diffuseColor.rgb=mix(soil,dirty,settled)*diffuseColor.rgb;
    float shade=texture2D(shadowsTex,(v+vec2(25.,45.))/vec2(50.,110.)).r;
-   diffuseColor.rgb*=mix(vec3(.11,.21,.35),vec3(1.),shade);
+   diffuseColor.rgb*=mix(vec3(.62,.69,.78),vec3(1.),shade);
   `)
  }
- mesh(plane,m,0,0,0)
+ const floorMesh=mesh(plane,m,0,0,0)
+ floorMesh.receiveShadow=true;floorMesh.castShadow=false
 }
 function lodges(){
  let unit=new T.BoxGeometry(),timber=new T.MeshLambertMaterial({map:plank}),plain=new T.MeshLambertMaterial(),lit=new T.MeshBasicMaterial()
@@ -143,52 +118,31 @@ function lodges(){
   sets.get(mat).push([dummy.matrix.premultiply(origin.matrix),new T.Color(color)])
  }
  if(at===4){
-  origin.position.set(5.8,2.02,-12.4);origin.rotation.y=-.48
-  let fillLight=new T.PointLight(0xffac59,13,7,1.6)
-  fillLight.position.set(3.3,3.92,-7.5);scene.add(fillLight)
-  let edge=0x4b3023
-  box(0,-.5,0,6.4,1.25,5.28,0x574e43,plain)
-  for(let j=0;j<20;j++){
-   let w=j<13?6.22:6.22-(j-12)*.81
-   box(0,.21+j*.229,0,w,.225,5.14,j%3===0?0x9b6c43:0xb38355)
-  }
-  for(let x of [-1,1]){
-   box(x*1.8,3.87,0,4.28,.2,6.47,0x4b3730,timber,-x*.51)
-   box(x*1.8,4.01,0,4.3,.15,6.5,0xf6f6f4,plain,-x*.51)
-   box(x*3,1.49,2.6,.18,3,.19,edge)
-   box(x*2.84,1.3,3.74,.16,2.66,.16,edge)
-   box(x*1.79,1.66,2.64,1.5,1.49,.16,edge)
-   for(let i of [-1,1])for(let j of [-1,1])box(x*1.79+i*.326,1.66+j*.312,2.73,.58,.55,.03,j>0?0xffdb83:0xffa240,lit)
-   box(x*1.8,.91,2.74,1.72,.1,.35,edge)
-   box(x*1.8,.97,2.74,1.64,.05,.32,0xf9ffff,plain)
-   for(let z of [-1.28,1.28]){
-    box(x*3.16,1.65,z,.14,1.45,1.39,edge)
-    for(let i of [-1,1])for(let j of [-1,1])box(x*3.24,1.65+j*.31,z+i*.3,.025,.54,.52,0xffb34f,lit)
-   }
-  }
-  box(0,.04,3.26,6.4,.22,1.45,edge);box(0,2.79,3.15,6.8,.16,2.09,0x634331,timber,0,.21)
-  box(0,2.9,3.15,6.8,.085,2.09,0xeeeeef,plain,0,.21)
-  box(0,1.28,2.62,1.36,2.45,.16,edge);box(0,1.26,2.73,1.08,2.23,.12,0x376364)
-  box(.38,1.27,2.81,.09,.09,.05,0xffc663,lit)
-  for(let j=0;j<4;j++)box(0,.05-.17*j,4+j*.32,2.1,.21,.35,0x875235)
-  box(1.52,4.78,-1.5,.54,2.44,.62,0x67433a);box(1.52,6,-1.5,.72,.16,.78,edge)
-  smoke=new V(1.52,6,-1.5).applyMatrix4(origin.matrix)
+  // Real textured Himalayan timber mountain lodge replacing primitive boxes
+  M3D.placeModel(scene,'models/env/house_wood_ob.glb',{
+   name:'ManebhanjanLodge',x:6.2,y:height(6.2,12.8),z:-12.8,height:6.4,rotY:-.48,sink:.45
+  })
+  M3D.placeModel(scene,'models/props/bench.glb',{
+   name:'LodgeBench',x:3.3,y:height(3.3,10.2),z:-10.2,height:.82,rotY:-.48,prop:true
+  })
+  M3D.placeModel(scene,'models/props/barrel.glb',{x:4.4,y:height(4.4,9.2),z:-9.2,height:.88,prop:true})
+  M3D.placeModel(scene,'models/props/crate.glb',{x:5.1,y:height(5.1,9.0),z:-9.0,height:.55,rotY:.3,prop:true})
+  M3D.placeModel(scene,'models/props/lantern.glb',{x:5.1,y:height(5.1,9.0)+.55,z:-9.0,height:.32,rotY:1.1,prop:true,emissive:0xffa838,emissiveIntensity:.55})
+  let fillLight=new T.PointLight(0xffac59,15,11,1.5)
+  fillLight.position.set(3.8,3.6,-9.4);scene.add(fillLight)
+  smoke=new V(6.6,7.5,-13.0)
  }
  origin.position.set(0,0,0);origin.rotation.y=0
  let end=mission.length
+ const fenceList=[]
  for(let d=1;d<end-3;d+=2.45){
   if(at===6||at===14)continue
   if(d%23>14)continue
   let a=course(d)-2.89,b=course(d+2.45)-2.89,h=height(a,d),h2=height(b,d+2.45)
-  box(a,h+.34,-d,.149,1.58,.15,0x856040)
-  if((d+2.45)%23>14||d+2.45>=end-3)box(b,h2+.34,-d-2.45,.149,1.58,.15,0x856040)
-  box(a,h+1.15,-d,.167,.064,.17,0xeaf1ff,plain)
-  for(let off of [.52,.96]){
-   let turn=-Math.atan2(b-a,2.45)
-   box((a+b)/2,(h+h2)/2+off,-d-1.225,.078,.103,hypot(b-a,h2-h,2.45)+.175,0x9a754d,timber,0,Math.atan2(h2-h,2.45),turn)
-   origin.rotation.y=0
-  }
+  let turn=Math.atan2(b-a,-2.45)+pi/2
+  fenceList.push({x:(a+b)/2,y:min(h,h2)-.05,z:-d-1.225,sx:1.42,sy:1.05,sz:1.05,rotY:turn})
  }
+ if(fenceList.length)M3D.scatterInstanced(scene,'models/props/fence.glb',fenceList,{prop:true,sink:.06})
  let d=at===4?5:at>=11?33:at===6?53:at===8?33:7,X=course(d)+(at===4?-2.45:2.4),y=height(X,d)
  box(X,y+.81,-d,.14,2.44,.155,0x735137)
  box(X,y+1.68,-d,1.84,.52,.11,0x402d1f);box(X,y+1.96,-d,1.87,.063,.17,0xf2f8ff,plain)
@@ -215,7 +169,8 @@ $('headlamp').onclick=toggleLamp
 function drawLight(flash){
  lamp.position.copy(cam.position);lamp.position.y+=.14
  lamp.target.position.set(0,-.336,-1).applyQuaternion(cam.quaternion).add(lamp.position)
- lamp.intensity=lampOn?42:0
+ lamp.intensity=lampOn?48:0
+ if(typeof sunLight!=='undefined'&&sunLight)M3D.updateSunTarget(sunLight,cam.position,sunDir)
  for(let [j,o] of flagCloth.entries())o.rotation.x=-.32+.29*sin(elapsed*4+j*.64)+.1*sin(elapsed*10+j)
 }
 function panorama(){

@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Demo 2 · Pure Three.js Interactive Objects</title>
+<style>
+  :root {
+    --panel: rgba(18, 26, 35, 0.84);
+    --border: rgba(255, 224, 178, 0.24);
+    --accent: #ffc26e;
+    --text: #f5efe6;
+    --muted: #b5c2ce;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font: 13px/1.4 system-ui, -apple-system, Segoe UI, Arial, sans-serif;
+    color: var(--text);
+    background: radial-gradient(ellipse at 50% 30%, #344452, #0d151d 80%);
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas:active { cursor: grabbing; }
+  header {
+    position: fixed; top: 14px; left: 16px; z-index: 5; pointer-events: none;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.55);
+  }
+  header small { color: var(--accent); letter-spacing: .16em; text-transform: uppercase; font-weight: 700; font-size: 10px; }
+  header h1 { margin: 2px 0 4px; font-size: clamp(18px, 2.2vw, 26px); }
+  header p { margin: 0; color: var(--muted); font-size: 12px; max-width: 340px; }
+  .link-other {
+    display: inline-block; pointer-events: auto; margin-top: 6px;
+    color: var(--accent); font-size: 12px; text-decoration: none; font-weight: 600;
+  }
+  .link-other:hover { text-decoration: underline; }
+
+  .tabs {
+    position: fixed; top: 14px; right: 16px; z-index: 6;
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 58vw;
+  }
+  .btn {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 12px; border-radius: 6px; font: 600 12px/1 system-ui, sans-serif;
+    cursor: pointer; backdrop-filter: blur(8px); transition: .15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); color: #16212c; border-color: var(--accent); }
+
+  .panel {
+    position: fixed; left: 16px; bottom: 16px; z-index: 6; width: 310px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; backdrop-filter: blur(10px);
+    display: grid; gap: 10px;
+  }
+  .panel h2 { margin: 0; font-size: 14px; color: var(--accent); letter-spacing: .04em; }
+  .panel p { margin: 0; font-size: 12px; color: var(--muted); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .row label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+  .row span.val { width: 46px; text-align: right; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .actions .btn { flex: 1; min-width: 96px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<header>
+  <small>Demo 2 / Pure Three.js Procedural Props</small>
+  <h1>Interactive Trekking Gear Bench</h1>
+  <p>Drag to orbit · Scroll to zoom · Click any object on the bench or select a tab to operate it.</p>
+  <a class="link-other" href="grip-demo.html">← Back to Demo 1: Rocketbox Finger-Grip Lab</a>
+</header>
+
+<div class="tabs" id="tabs">
+  <button class="btn active" data-focus="all">All Bench</button>
+  <button class="btn" data-focus="pole">Trekking Pole</button>
+  <button class="btn" data-focus="kettle">Tea Kettle</button>
+  <button class="btn" data-focus="broom">Twig Broom</button>
+  <button class="btn" data-focus="lantern">Lantern</button>
+  <button class="btn" data-focus="pack">Expedition Pack</button>
+</div>
+
+<div class="panel" id="controls"></div>
+
+<script src="three.js"></script>
+<script>
+'use strict';
+const T = THREE, V = T.Vector3;
+const pi = Math.PI, { sin, cos, max, min, abs } = Math;
+
+const canvas = document.getElementById('c');
+const ren = new T.WebGLRenderer({ canvas, antialias: true });
+ren.shadowMap.enabled = true;
+ren.shadowMap.type = T.PCFSoftShadowMap;
+ren.toneMapping = T.ACESFilmicToneMapping;
+ren.toneMappingExposure = 1.1;
+
+const scene = new T.Scene();
+scene.background = new T.Color(0x16202a);
+scene.fog = new T.FogExp2(0x16202a, 0.055);
+const cam = new T.PerspectiveCamera(38, 1, 0.02, 50);
+
+// Lights
+scene.add(new T.HemisphereLight(0xdcebff, 0x624d3b, 1.05));
+const key = new T.DirectionalLight(0xffe7c4, 2.2);
+key.position.set(3.2, 5.2, 3.6);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -3.4; key.shadow.camera.right = 3.4;
+key.shadow.camera.top = 2.6; key.shadow.camera.bottom = -1.6;
+key.shadow.bias = -0.0004;
+scene.add(key);
+const rim = new T.DirectionalLight(0x88baff, 0.85);
+rim.position.set(-3, 2.2, -3);
+scene.add(rim);
+
+// Canvas PBR wood plank texture for bench
+function woodTex(base, dark, grain) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  const g = cv.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 110; i++) {
+    g.strokeStyle = i % 3 ? grain : dark;
+    g.globalAlpha = 0.25 + Math.random() * 0.35;
+    g.lineWidth = 1 + Math.random() * 3;
+    const y = Math.random() * 512;
+    g.beginPath();
+    for (let x = 0; x <= 512; x += 16) g.lineTo(x, y + sin(x * 0.018 + i) * 6);
+    g.stroke();
+  }
+  g.globalAlpha = 0.55; g.fillStyle = '#25170e';
+  for (let p = 1; p < 4; p++) g.fillRect(0, p * 128 - 2, 512, 3);
+  const tex = new T.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(2, 1);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
+const benchMat = new T.MeshStandardMaterial({ map: woodTex('#734d30', '#4f331d', '#8c613f'), roughness: 0.86 });
+const bench = new T.Mesh(new T.BoxGeometry(5.6, 0.14, 1.8), benchMat);
+bench.position.set(0, -0.07, 0); bench.receiveShadow = true; bench.castShadow = true;
+scene.add(bench);
+for (const lx of [-2.4, 2.4]) for (const lz of [-0.7, 0.7]) {
+  const leg = new T.Mesh(new T.BoxGeometry(0.14, 1.4, 0.14), new T.MeshStandardMaterial({ color: 0x3b2617, roughness: 0.92 }));
+  leg.position.set(lx, -0.84, lz); scene.add(leg);
+}
+
+// Orbit + Focus camera
+const orbit = { theta: 0.0, phi: 1.18, radius: 5.2, target: new V(0, 0.55, 0), gTheta: 0.0, gPhi: 1.18, gRadius: 5.2, gTarget: new V(0, 0.55, 0) };
+let drag = null, downPos = null;
+canvas.addEventListener('pointerdown', e => { drag = downPos = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  orbit.gTheta -= (e.clientX - drag.x) * 0.008;
+  orbit.gPhi = Math.min(2.2, Math.max(0.28, orbit.gPhi - (e.clientY - drag.y) * 0.007));
+  drag = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointerup', e => {
+  if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 6) pickObject(e);
+  drag = downPos = null;
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  orbit.gRadius = Math.min(8.5, Math.max(0.55, orbit.gRadius * (1 + e.deltaY * 0.001)));
+}, { passive: false });
+
+function resize() {
+  ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+  ren.setSize(innerWidth, innerHeight, false);
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const pickables = {};
+const interactive = {
+  focus: 'all',
+  // Pole
+  poleLen: 1.15,
+  poleGrab: 0.92,
+  poleTapAt: -10,
+  // Kettle
+  pouring: true,
+  pourAmt: 0,
+  cupFill: 0.35,
+  // Broom
+  sweeping: true,
+  sweepPhase: 0,
+  // Lantern
+  lanternOn: true,
+  wickLevel: 0.9,
+  lanternSwing: 0.35,
+  // Pack
+  packFlapOpen: 0.0,
+  showRainCover: false,
+  showTorsoGuide: true
+};
+
+// =========================================================================
+// 1. TREKKING POLE + ARTICULATED INTERACTIVE THREE.JS GRIP HAND
+// =========================================================================
+const poleRoot = new T.Group(); poleRoot.position.set(-2.05, 0, 0.05); scene.add(poleRoot);
+pickables.pole = poleRoot;
+const corkMat = new T.MeshStandardMaterial({ color: 0xb9854c, roughness: 0.88 });
+const rubMat = new T.MeshStandardMaterial({ color: 0x1c2228, roughness: 0.72 });
+const yelMat = new T.MeshStandardMaterial({ color: 0xf5a623, roughness: 0.35, metalness: 0.55 });
+const carbMat = new T.MeshStandardMaterial({ color: 0x26343e, roughness: 0.34, metalness: 0.65 });
+const steelMat = new T.MeshStandardMaterial({ color: 0xaab4be, roughness: 0.25, metalness: 0.88 });
+
+const poleGroup = new T.Group(); poleRoot.add(poleGroup);
+const poleGrip = new T.Group(); poleGroup.add(poleGrip);
+const gripBody = new T.Mesh(new T.CylinderGeometry(0.022, 0.019, 0.16, 20), corkMat); gripBody.castShadow = true; poleGrip.add(gripBody);
+const pommel = new T.Mesh(new T.SphereGeometry(0.027, 16, 12), rubMat); pommel.scale.set(1, 0.65, 1.15); pommel.position.y = 0.088; poleGrip.add(pommel);
+const lowerShaft = new T.Mesh(new T.CylinderGeometry(0.010, 0.008, 0.72, 14), carbMat); lowerShaft.position.y = 0.36; lowerShaft.castShadow = true; poleGroup.add(lowerShaft);
+const upperShaft = new T.Mesh(new T.CylinderGeometry(0.0125, 0.0115, 0.58, 14), yelMat); upperShaft.castShadow = true; poleGroup.add(upperShaft);
+const collar = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, 0.032, 16), rubMat); poleGroup.add(collar);
+const basket = new T.Mesh(new T.CylinderGeometry(0.056, 0.050, 0.01, 22), rubMat); basket.position.y = 0.07; basket.castShadow = true; poleGroup.add(basket);
+const tip = new T.Mesh(new T.ConeGeometry(0.009, 0.06, 10), steelMat); tip.rotation.x = pi; tip.position.y = 0.03; poleGroup.add(tip);
+const strapGeo = new T.TubeGeometry(new T.CatmullRomCurve3([new V(0, 0.08, 0.02), new V(0.04, 0.01, 0.07), new V(0.02, -0.10, 0.055), new V(-0.028, -0.05, 0.01), new V(0, 0.07, -0.01)]), 24, 0.0055, 6);
+poleGrip.add(new T.Mesh(strapGeo, rubMat));
+
+// Articulated wooden/skin mannequin hand demonstrating exact finger wrap around pole!
+function makeArticulatedHand(skinHex = 0xd29c76) {
+  const hand = new T.Group();
+  const mat = new T.MeshStandardMaterial({ color: skinHex, roughness: 0.65 });
+  const palm = new T.Mesh(new T.BoxGeometry(0.022, 0.082, 0.074), mat);
+  palm.position.set(-0.034, 0, 0); palm.castShadow = true; hand.add(palm);
+  const fingers = [];
+  for (let i = 0; i < 4; i++) {
+    const yOff = 0.028 - i * 0.019;
+    const base = new T.Group(); base.position.set(-0.034, yOff, 0.036);
+    const p1 = new T.Mesh(new T.CapsuleGeometry(0.0082, 0.030, 5, 8), mat);
+    p1.rotation.x = pi / 2; p1.position.z = 0.017; p1.castShadow = true; base.add(p1);
+    const j2 = new T.Group(); j2.position.z = 0.036;
+    const p2 = new T.Mesh(new T.CapsuleGeometry(0.0072, 0.022, 5, 8), mat);
+    p2.rotation.x = pi / 2; p2.position.z = 0.013; p2.castShadow = true; j2.add(p2);
+    const j3 = new T.Group(); j3.position.z = 0.027;
+    const p3 = new T.Mesh(new T.CapsuleGeometry(0.0064, 0.016, 5, 8), mat);
+    p3.rotation.x = pi / 2; p3.position.z = 0.009; j3.add(p3);
+    j2.add(j3); base.add(j2); hand.add(base);
+    fingers.push([base, j2, j3]);
+  }
+  const tBase = new T.Group(); tBase.position.set(-0.014, 0.032, -0.028);
+  const tp1 = new T.Mesh(new T.CapsuleGeometry(0.009, 0.028, 5, 8), mat);
+  tp1.rotation.x = -pi / 2; tp1.position.z = -0.016; tBase.add(tp1);
+  const t2 = new T.Group(); t2.position.z = -0.032;
+  const tp2 = new T.Mesh(new T.CapsuleGeometry(0.008, 0.022, 5, 8), mat);
+  tp2.rotation.x = -pi / 2; tp2.position.z = -0.012; t2.add(tp2);
+  tBase.add(t2); hand.add(tBase);
+
+  hand.userData.setCurl = amt => {
+    for (let i = 0; i < 4; i++) {
+      const [b, j2, j3] = fingers[i];
+      b.rotation.y = -(0.08 + amt * 1.15);
+      j2.rotation.y = -(amt * 1.45);
+      j3.rotation.y = -(amt * 1.02);
+    }
+    tBase.rotation.y = amt * 1.05;
+    t2.rotation.y = amt * 1.18;
+  };
+  return hand;
+}
+const poleHand = makeArticulatedHand();
+poleHand.position.set(0.008, 0, 0);
+poleGrip.add(poleHand);
+
+// =========================================================================
+// 2. ENAMEL TEA KETTLE + STEAM + POUR STREAM + ENAMEL CUP
+// =========================================================================
+const kettleRoot = new T.Group(); kettleRoot.position.set(-1.05, 0, 0.05); scene.add(kettleRoot);
+pickables.kettle = kettleRoot;
+const kettlePivot = new T.Group(); kettlePivot.position.set(0.18, 0.42, 0); kettleRoot.add(kettlePivot);
+const enamelMat = new T.MeshStandardMaterial({ color: 0x38849a, roughness: 0.24, metalness: 0.35 });
+const darkMetal = new T.MeshStandardMaterial({ color: 0x222930, roughness: 0.45, metalness: 0.72 });
+const handleWood = new T.MeshStandardMaterial({ color: 0x6c3e20, roughness: 0.78 });
+const kProf = [
+  new T.Vector2(0.001, -0.22), new T.Vector2(0.11, -0.22), new T.Vector2(0.145, -0.17),
+  new T.Vector2(0.142, -0.09), new T.Vector2(0.102, -0.02), new T.Vector2(0.072, -0.015), new T.Vector2(0.068, 0)
+];
+const kBody = new T.Mesh(new T.LatheGeometry(kProf, 32), enamelMat); kBody.castShadow = true; kBody.position.y = 0.02; kettlePivot.add(kBody);
+const kLid = new T.Mesh(new T.CylinderGeometry(0.064, 0.072, 0.022, 24), darkMetal); kLid.position.y = 0.03; kettlePivot.add(kLid);
+const kKnob = new T.Mesh(new T.SphereGeometry(0.018, 12, 10), handleWood); kKnob.position.y = 0.05; kettlePivot.add(kKnob);
+const kBail = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([new V(0, 0.0, -0.12), new V(0, 0.14, -0.09), new V(0, 0.16, 0), new V(0, 0.14, 0.09), new V(0, 0.0, 0.12)]), 28, 0.007, 8), darkMetal);
+kettlePivot.add(kBail);
+const kHandle = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, 0.13, 18), handleWood);
+kHandle.rotation.x = pi / 2; kHandle.position.y = 0.16; kHandle.castShadow = true; kettlePivot.add(kHandle);
+const kSpout = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([new V(-0.125, -0.12, 0), new V(-0.19, -0.08, 0), new V(-0.24, 0.02, 0)]), 18, 0.020, 12), enamelMat);
+kSpout.castShadow = true; kettlePivot.add(kSpout);
+const kHand = makeArticulatedHand(0xc98f6d);
+kHand.rotation.x = pi / 2; kHand.rotation.z = -pi / 2; kHand.position.set(0, 0.172, 0.01);
+kHand.userData.setCurl(0.95); kettlePivot.add(kHand);
+
+// Cup & saucer below spout
+const mug = new T.Mesh(new T.CylinderGeometry(0.068, 0.056, 0.12, 24), new T.MeshStandardMaterial({ color: 0xe3d7be, roughness: 0.3 }));
+mug.position.set(-0.20, 0.06, 0); mug.castShadow = true; mug.receiveShadow = true; kettleRoot.add(mug);
+const mugRim = new T.Mesh(new T.TorusGeometry(0.068, 0.006, 8, 24), new T.MeshStandardMaterial({ color: 0x2c606e, roughness: 0.35 }));
+mugRim.rotation.x = pi / 2; mugRim.position.set(-0.20, 0.12, 0); kettleRoot.add(mugRim);
+const teaLiquid = new T.Mesh(new T.CylinderGeometry(0.062, 0.062, 0.006, 22), new T.MeshStandardMaterial({ color: 0xb96223, roughness: 0.15 }));
+teaLiquid.position.set(-0.20, 0.03, 0); kettleRoot.add(teaLiquid);
+const streamMesh = new T.Mesh(
+  new T.TubeGeometry(new T.CatmullRomCurve3([new V(-0.08, 0.36, 0), new V(-0.16, 0.28, 0), new V(-0.20, 0.09, 0)]), 18, 0.0075, 8),
+  new T.MeshStandardMaterial({ color: 0xd97d32, roughness: 0.12, transparent: true, opacity: 0.88 })
+);
+kettleRoot.add(streamMesh);
+const steamParticles = [];
+const steamMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.26, depthWrite: false });
+for (let i = 0; i < 16; i++) {
+  const s = new T.Mesh(new T.SphereGeometry(0.022, 8, 6), steamMat.clone());
+  s.position.set(-0.20, 0.15 + i * 0.03, 0);
+  kettleRoot.add(s);
+  steamParticles.push({ m: s, p: i / 16 });
+}
+
+// =========================================================================
+// 3. TWIG BROOM + TWO-HAND GRIP + DUST MOTES
+// =========================================================================
+const broomRoot = new T.Group(); broomRoot.position.set(-0.05, 0, 0.02); scene.add(broomRoot);
+pickables.broom = broomRoot;
+const broomPivot = new T.Group(); broomPivot.position.set(0, 0.92, 0); broomRoot.add(broomPivot);
+const bWood = new T.MeshStandardMaterial({ color: 0x8f5f35, roughness: 0.82 });
+const bRope = new T.MeshStandardMaterial({ color: 0x523824, roughness: 0.94 });
+const bStraw = new T.MeshStandardMaterial({ color: 0xc9a053, roughness: 0.92 });
+const bShaft = new T.Mesh(new T.CylinderGeometry(0.018, 0.016, 1.02, 16), bWood); bShaft.position.y = -0.18; bShaft.castShadow = true; broomPivot.add(bShaft);
+for (let i = 0; i < 4; i++) {
+  const r = new T.Mesh(new T.TorusGeometry(0.026 + i * 0.014, 0.008, 8, 18), bRope);
+  r.rotation.x = pi / 2; r.position.y = -0.60 - i * 0.055; broomPivot.add(r);
+}
+for (let i = 0; i < 36; i++) {
+  const a = (i / 36) * pi * 2;
+  const tw = new T.Mesh(new T.CylinderGeometry(0.0045, 0.0075, 0.42, 6), bStraw);
+  tw.position.set(cos(a) * 0.055, -0.78, sin(a) * 0.055);
+  tw.rotation.set(sin(a) * 0.25, 0, -cos(a) * 0.25); tw.castShadow = true; broomPivot.add(tw);
+}
+const bHandTop = makeArticulatedHand(0xba825c); bHandTop.position.set(0.01, 0.06, 0); bHandTop.userData.setCurl(0.96); broomPivot.add(bHandTop);
+const bHandLow = makeArticulatedHand(0xba825c); bHandLow.position.set(-0.01, -0.22, 0); bHandLow.rotation.y = pi; bHandLow.userData.setCurl(0.96); broomPivot.add(bHandLow);
+const dustMotes = [];
+for (let i = 0; i < 18; i++) {
+  const d = new T.Mesh(new T.SphereGeometry(0.012, 6, 5), new T.MeshBasicMaterial({ color: 0xcbb692, transparent: true, opacity: 0.45 }));
+  broomRoot.add(d); dustMotes.push({ m: d, s: i * 1.9 });
+}
+
+// =========================================================================
+// 4. COPPER HURRICANE LANTERN + SWINGING BAIL + FLICKERING FLAME
+// =========================================================================
+const lanternRoot = new T.Group(); lanternRoot.position.set(0.95, 0, 0.08); scene.add(lanternRoot);
+pickables.lantern = lanternRoot;
+const lanStand = new T.Mesh(new T.BoxGeometry(0.32, 0.04, 0.32), new T.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.85 }));
+lanStand.position.y = 0.02; lanStand.receiveShadow = true; lanternRoot.add(lanStand);
+const lCopper = new T.MeshStandardMaterial({ color: 0x995a36, roughness: 0.34, metalness: 0.72 });
+const lBrass = new T.MeshStandardMaterial({ color: 0xd0a152, roughness: 0.28, metalness: 0.85 });
+const lGlass = new T.MeshPhysicalMaterial({ color: 0xfff5e2, transparent: true, opacity: 0.34, roughness: 0.06, transmission: 0.35 });
+const lanBase = new T.Mesh(new T.CylinderGeometry(0.115, 0.132, 0.10, 28), lCopper); lanBase.position.y = 0.09; lanBase.castShadow = true; lanternRoot.add(lanBase);
+const lanCap = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, 0.024, 12), lBrass); lanCap.position.set(0.085, 0.145, 0.05); lanternRoot.add(lanCap);
+const lanGlobe = new T.Mesh(new T.CylinderGeometry(0.082, 0.082, 0.20, 26), lGlass); lanGlobe.position.y = 0.24; lanternRoot.add(lanGlobe);
+for (const s of [-1, 1]) {
+  const tube = new T.Mesh(new T.CylinderGeometry(0.010, 0.010, 0.26, 10), lCopper);
+  tube.position.set(s * 0.108, 0.23, 0); tube.castShadow = true; lanternRoot.add(tube);
+}
+const lanHood = new T.Mesh(new T.CylinderGeometry(0.054, 0.118, 0.065, 24), lCopper); lanHood.position.y = 0.36; lanHood.castShadow = true; lanternRoot.add(lanHood);
+const lanChimney = new T.Mesh(new T.CylinderGeometry(0.045, 0.055, 0.055, 20), lBrass); lanChimney.position.y = 0.415; lanternRoot.add(lanChimney);
+const lanBailPivot = new T.Group(); lanBailPivot.position.set(0, 0.36, 0); lanternRoot.add(lanBailPivot);
+const lanBail = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([new V(-0.112, 0, 0), new V(-0.095, 0.16, 0), new V(0, 0.20, 0), new V(0.095, 0.16, 0), new V(0.112, 0, 0)]), 24, 0.006, 8), lBrass);
+lanBailPivot.add(lanBail);
+const lanGrip = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.08, 12), lCopper);
+lanGrip.rotation.z = pi / 2; lanGrip.position.y = 0.20; lanBailPivot.add(lanGrip);
+const lFlame = new T.Mesh(new T.SphereGeometry(0.032, 12, 10), new T.MeshBasicMaterial({ color: 0xffd27a }));
+lFlame.scale.set(0.65, 1.65, 0.65); lFlame.position.y = 0.21; lanternRoot.add(lFlame);
+const lLight = new T.PointLight(0xffaa44, 5.2, 6, 1.4); lLight.position.set(0, 0.24, 0.08); lanternRoot.add(lLight);
+
+// =========================================================================
+// 5. EXPEDITION BACKPACK WITH CONTOURED SHOULDER STRAPS + TRANSPARENT TORSO
+// =========================================================================
+const packRoot = new T.Group(); packRoot.position.set(2.05, 0.46, 0.02); scene.add(packRoot);
+pickables.pack = packRoot;
+const pCanvas = new T.MeshStandardMaterial({ color: 0x3b4e43, roughness: 0.90 });
+const pRain = new T.MeshStandardMaterial({ color: 0xe68425, roughness: 0.42 });
+const pStrap = new T.MeshStandardMaterial({ color: 0x22262b, roughness: 0.85 });
+const pBuckle = new T.MeshStandardMaterial({ color: 0x111519, roughness: 0.35, metalness: 0.4 });
+const pBody = new T.Mesh(new T.BoxGeometry(0.32, 0.50, 0.20), pCanvas); pBody.castShadow = true; pBody.position.set(0, 0, -0.14); packRoot.add(pBody);
+// Rolled sleeping mat
+const matRoll = new T.Mesh(new T.CylinderGeometry(0.068, 0.068, 0.38, 18), new T.MeshStandardMaterial({ color: 0x6b7c87, roughness: 0.86 }));
+matRoll.rotation.z = pi / 2; matRoll.position.set(0, -0.29, -0.14); matRoll.castShadow = true; packRoot.add(matRoll);
+// First-aid cross patch
+const aid = new T.Mesh(new T.BoxGeometry(0.12, 0.095, 0.022), new T.MeshStandardMaterial({ color: 0xb92923, roughness: 0.6 }));
+aid.position.set(0, -0.02, -0.245); packRoot.add(aid);
+const cw = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+const c1 = new T.Mesh(new T.BoxGeometry(0.065, 0.02, 0.008), cw); c1.position.z = -0.014; aid.add(c1);
+const c2 = new T.Mesh(new T.BoxGeometry(0.02, 0.055, 0.008), cw); c2.position.z = -0.014; aid.add(c2);
+// Hinged top flap
+const flapPivot = new T.Group(); flapPivot.position.set(0, 0.25, -0.04); packRoot.add(flapPivot);
+const flap = new T.Mesh(new T.BoxGeometry(0.335, 0.08, 0.22), pCanvas); flap.position.set(0, 0.01, -0.11); flap.castShadow = true; flapPivot.add(flap);
+// Optional rain cover shell
+const rainCover = new T.Mesh(new T.SphereGeometry(0.28, 18, 14), pRain);
+rainCover.scale.set(0.68, 1.05, 0.50); rainCover.position.set(0, 0, -0.16); rainCover.visible = false; packRoot.add(rainCover);
+// Shoulder straps hugging front torso
+for (const s of [-1, 1]) {
+  const curve = new T.CatmullRomCurve3([
+    new V(s * 0.11, 0.20, -0.05), new V(s * 0.13, 0.28, 0.04),
+    new V(s * 0.13, 0.18, 0.14), new V(s * 0.13, 0.0, 0.16),
+    new V(s * 0.15, -0.16, 0.10), new V(s * 0.13, -0.21, -0.05)
+  ]);
+  const strap = new T.Mesh(new T.TubeGeometry(curve, 28, 0.024, 8), pStrap);
+  strap.scale.set(1.0, 1.0, 0.52); strap.castShadow = true; packRoot.add(strap);
+}
+const pSternum = new T.Mesh(new T.BoxGeometry(0.24, 0.028, 0.016), pStrap); pSternum.position.set(0, 0.09, 0.09); packRoot.add(pSternum);
+const pSBuckle = new T.Mesh(new T.BoxGeometry(0.04, 0.032, 0.022), pBuckle); pSBuckle.position.set(0, 0.09, 0.096); packRoot.add(pSBuckle);
+const pBelt = new T.Mesh(new T.TorusGeometry(0.165, 0.026, 8, 28), pStrap);
+pBelt.rotation.x = pi / 2; pBelt.scale.set(1.06, 0.85, 1.1); pBelt.position.set(0, -0.20, 0.01); packRoot.add(pBelt);
+
+// Translucent anatomical torso guide so you can SEE the straps hugging cleanly over shoulders & chest!
+const torsoGuide = new T.Mesh(
+  new T.CapsuleGeometry(0.145, 0.30, 8, 18),
+  new T.MeshStandardMaterial({ color: 0x90b9d8, transparent: true, opacity: 0.28, roughness: 0.4, depthWrite: false })
+);
+torsoGuide.scale.set(1.15, 1.0, 0.72); torsoGuide.position.set(0, -0.01, 0.03); packRoot.add(torsoGuide);
+
+// ---- Raycasting click-to-focus ----
+const raycaster = new T.Raycaster();
+function pickObject(e) {
+  const ndc = new T.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, cam);
+  for (const [k, obj] of Object.entries(pickables)) {
+    if (raycaster.intersectObject(obj, true).length) { setFocus(k); return; }
+  }
+}
+
+const VIEWS = {
+  all:     { th: 0.0,   ph: 1.18, r: 5.2,  t: [0, 0.45, 0] },
+  pole:    { th: 0.82,  ph: 1.32, r: 0.85, t: [-2.05, 0.92, 0.05] },
+  kettle:  { th: 0.28,  ph: 1.24, r: 0.98, t: [-1.05, 0.28, 0.05] },
+  broom:   { th: 0.48,  ph: 1.25, r: 1.55, t: [-0.05, 0.60, 0.02] },
+  lantern: { th: 0.35,  ph: 1.24, r: 0.88, t: [0.95, 0.28, 0.08] },
+  pack:    { th: -0.65, ph: 1.25, r: 1.22, t: [2.05, 0.48, 0.0] }
+};
+
+function setFocus(k) {
+  interactive.focus = k;
+  document.querySelectorAll('#tabs .btn').forEach(b => b.classList.toggle('active', b.dataset.focus === k));
+  const v = VIEWS[k];
+  orbit.gTheta = v.th; orbit.gPhi = v.ph; orbit.gRadius = v.r; orbit.gTarget.set(...v.t);
+  renderPanel();
+}
+document.querySelectorAll('#tabs .btn').forEach(b => b.onclick = () => setFocus(b.dataset.focus));
+
+function renderPanel() {
+  const c = document.getElementById('controls');
+  const k = interactive.focus;
+  if (k === 'all') {
+    c.innerHTML = `<h2>Camp Gear Bench</h2><p>Pure Three.js interactive props with articulated finger-grip hands, pouring steam, dust physics, flickering flame, and shoulder-strap fit. Click any object or tab to inspect &amp; test it.</p>`;
+  } else if (k === 'pole') {
+    c.innerHTML = `<h2>Trekking Pole &amp; Grip Hand</h2>
+      <div class="row"><label>Length</label><input id="pl" type="range" min="0.85" max="1.35" step="0.01" value="${interactive.poleLen}"><span class="val" id="plv">${interactive.poleLen.toFixed(2)}m</span></div>
+      <div class="row"><label>Finger Curl</label><input id="pg" type="range" min="0" max="1" step="0.01" value="${interactive.poleGrab}"><span class="val" id="pgv">${Math.round(interactive.poleGrab*100)}%</span></div>
+      <div class="actions"><button class="btn" id="tapBtn">Plant Pole</button></div>`;
+    pl.oninput = () => { interactive.poleLen = +pl.value; plv.textContent = interactive.poleLen.toFixed(2) + 'm'; };
+    pg.oninput = () => { interactive.poleGrab = +pg.value; pgv.textContent = Math.round(interactive.poleGrab*100) + '%'; };
+    tapBtn.onclick = () => { interactive.poleTapAt = elapsed; };
+  } else if (k === 'kettle') {
+    c.innerHTML = `<h2>Enamel Tea Kettle</h2>
+      <p>Handle sits inside curled fingers; tilting pours tea &amp; raises steam.</p>
+      <div class="actions"><button class="btn ${interactive.pouring?'active':''}" id="pourBtn">${interactive.pouring?'Stop Pour':'Pour Tea'}</button><button class="btn" id="emptyBtn">Empty Cup</button></div>`;
+    pourBtn.onclick = () => { interactive.pouring = !interactive.pouring; renderPanel(); };
+    emptyBtn.onclick = () => { interactive.cupFill = 0.05; };
+  } else if (k === 'broom') {
+    c.innerHTML = `<h2>Himalayan Twig Broom</h2>
+      <p>Dual-hand grip on shaft sweeps across the planks, kicking up dust motes.</p>
+      <div class="actions"><button class="btn ${interactive.sweeping?'active':''}" id="sweepBtn">${interactive.sweeping?'Pause Sweep':'Start Sweep'}</button></div>`;
+    sweepBtn.onclick = () => { interactive.sweeping = !interactive.sweeping; renderPanel(); };
+  } else if (k === 'lantern') {
+    c.innerHTML = `<h2>Copper Hurricane Lantern</h2>
+      <div class="row"><label>Wick</label><input id="wk" type="range" min="0.1" max="1.6" step="0.05" value="${interactive.wickLevel}"><span class="val" id="wkv">${Math.round(interactive.wickLevel*100)}%</span></div>
+      <div class="actions"><button class="btn ${interactive.lanternOn?'active':''}" id="lanBtn">${interactive.lanternOn?'Dim Flame':'Light Flame'}</button><button class="btn" id="gustBtn">Wind Gust</button></div>`;
+    wk.oninput = () => { interactive.wickLevel = +wk.value; wkv.textContent = Math.round(interactive.wickLevel*100) + '%'; };
+    lanBtn.onclick = () => { interactive.lanternOn = !interactive.lanternOn; renderPanel(); };
+    gustBtn.onclick = () => { interactive.lanternSwing = 0.9; };
+  } else if (k === 'pack') {
+    c.innerHTML = `<h2>Expedition Pack &amp; Straps</h2>
+      <div class="row"><label>Top Flap</label><input id="fl" type="range" min="0" max="1.6" step="0.02" value="${interactive.packFlapOpen}"><span class="val" id="flv">${Math.round(interactive.packFlapOpen/1.6*100)}%</span></div>
+      <div class="actions">
+        <button class="btn ${interactive.showTorsoGuide?'active':''}" id="tgBtn">Torso Guide</button>
+        <button class="btn ${interactive.showRainCover?'active':''}" id="rcBtn">Rain Cover</button>
+      </div>`;
+    fl.oninput = () => { interactive.packFlapOpen = +fl.value; flv.textContent = Math.round(interactive.packFlapOpen/1.6*100) + '%'; };
+    tgBtn.onclick = () => { interactive.showTorsoGuide = !interactive.showTorsoGuide; renderPanel(); };
+    rcBtn.onclick = () => { interactive.showRainCover = !interactive.showRainCover; renderPanel(); };
+  }
+}
+
+let elapsed = 0, last = performance.now();
+function animate(ms) {
+  requestAnimationFrame(animate);
+  const dt = min(0.05, (ms - last) / 1000); last = ms; elapsed += dt;
+
+  const k = 1 - Math.exp(-dt * 8);
+  orbit.theta += (orbit.gTheta - orbit.theta) * k;
+  orbit.phi += (orbit.gPhi - orbit.phi) * k;
+  orbit.radius += (orbit.gRadius - orbit.radius) * k;
+  orbit.target.lerp(orbit.gTarget, k);
+  cam.position.set(
+    orbit.target.x + orbit.radius * sin(orbit.phi) * sin(orbit.theta),
+    orbit.target.y + orbit.radius * cos(orbit.phi),
+    orbit.target.z + orbit.radius * sin(orbit.phi) * cos(orbit.theta)
+  );
+  cam.lookAt(orbit.target);
+
+  // 1. Pole animation
+  const tapAge = elapsed - interactive.poleTapAt;
+  const tapBounce = tapAge >= 0 && tapAge < 0.7 ? sin(tapAge * 14) * Math.exp(-tapAge * 5) * 0.045 : 0;
+  poleGrip.position.y = interactive.poleLen - 0.08 + tapBounce;
+  upperShaft.position.y = interactive.poleLen - 0.37 + tapBounce * 0.5;
+  collar.position.y = interactive.poleLen - 0.65;
+  poleHand.userData.setCurl(interactive.poleGrab);
+
+  // 2. Kettle animation
+  const targetPour = interactive.pouring ? 1 : 0;
+  interactive.pourAmt += (targetPour - interactive.pourAmt) * min(1, dt * 4);
+  kettlePivot.rotation.z = interactive.pourAmt * 0.52;
+  streamMesh.visible = interactive.pourAmt > 0.55;
+  if (streamMesh.visible) interactive.cupFill = min(1, interactive.cupFill + dt * 0.08);
+  teaLiquid.position.y = 0.02 + interactive.cupFill * 0.09;
+  for (const s of steamParticles) {
+    s.p = (s.p + dt * 0.35) % 1;
+    s.m.position.set(-0.20 + sin(elapsed * 2 + s.p * 8) * 0.025, 0.12 + s.p * 0.42, cos(elapsed * 1.6 + s.p * 6) * 0.02);
+    s.m.scale.setScalar(0.6 + s.p * 1.9);
+    s.m.material.opacity = (1 - s.p) * 0.28 * (0.3 + interactive.cupFill * 0.7);
+  }
+
+  // 3. Broom animation
+  if (interactive.sweeping) interactive.sweepPhase += dt * 3.1;
+  const sw = sin(interactive.sweepPhase);
+  broomPivot.rotation.z = sw * 0.34;
+  broomPivot.position.x = sw * 0.16;
+  for (const d of dustMotes) {
+    const p = (elapsed * 0.9 + d.s) % 1;
+    d.m.position.set(sw * 0.28 + cos(d.s) * 0.15 + p * 0.22 * Math.sign(cos(interactive.sweepPhase)), 0.03 + sin(p * pi) * 0.18, sin(d.s) * 0.16);
+    d.m.visible = interactive.sweeping;
+    d.m.material.opacity = (1 - p) * 0.45;
+  }
+
+  // 4. Lantern animation
+  interactive.lanternSwing = max(0.05, interactive.lanternSwing * Math.exp(-dt * 0.9));
+  lanBailPivot.rotation.z = sin(elapsed * 3.6) * interactive.lanternSwing * 0.35;
+  const flick = interactive.lanternOn ? interactive.wickLevel * (1 + 0.12 * sin(elapsed * 14) + 0.07 * cos(elapsed * 27)) : 0;
+  lLight.intensity = flick * 5.2;
+  lFlame.visible = interactive.lanternOn;
+  lFlame.scale.set(0.65 * (0.6 + 0.4 * flick), 1.65 * max(0.2, flick), 0.65 * (0.6 + 0.4 * flick));
+
+  // 5. Pack animation
+  flapPivot.rotation.x += (-interactive.packFlapOpen - flapPivot.rotation.x) * min(1, dt * 8);
+  rainCover.visible = interactive.showRainCover;
+  torsoGuide.visible = interactive.showTorsoGuide;
+
+  ren.render(scene, cam);
+}
+
+renderPanel();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

@@ -1,7 +1,6 @@
 const names=['Arjun','Meera','Kabir','Nisha','Pemba','Dawa']
 const coats=[0xcc4523,0xf0ac21,0x196b96,0x984675,0x16645e,0x9fab43]
-const skinMaps=['man','woman','guide'].map(f=>texture(f+'.png'))
-const unitBox=new T.BoxGeometry(),sphere=new T.SphereGeometry(1,20,14)
+const unitBox=new T.BoxGeometry(),sphere=new T.SphereGeometry(1,16,12)
 const materials=new Map()
 function surface(c){
  if(typeof c==='object')return c
@@ -9,26 +8,26 @@ function surface(c){
  return materials.get(c)
 }
 function put(parent,geo,col,x,y,z){
- let o=new T.Mesh(geo,surface(col));o.position.set(x,y,z);parent.add(o);return o
+ let o=new T.Mesh(geo,surface(col));o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o
 }
 function block3(p,c,x,y,z,w,h,d){let o=put(p,unitBox,c,x,y,z);o.scale.set(w,h,d);return o}
 function oval(p,c,x,y,z,w,h,d){let o=put(p,sphere,c,x,y,z);o.scale.set(w,h,d);return o}
 function joint(p,name,x=0,y=0,z=0){let g=new T.Group();g.name=name;g.position.set(x,y,z);p.add(g);return g}
-function cyl(p,c,x,y,z,r,h,r2=r){return put(p,new T.CylinderGeometry(r,r2,h,24),c,x,y,z)}
+function cyl(p,c,x,y,z,r,h,r2=r){return put(p,new T.CylinderGeometry(r,r2,h,16),c,x,y,z)}
 function cord(p,c,pts,r){
  const curve=new T.CatmullRomCurve3(pts.map(v=>new V(...v)))
  return put(p,new T.TubeGeometry(curve,pts.length*3,r,7),c,0,0,0)
 }
 function shell(parent,c,rings,x=0,y=0,z=0,seams=0){
- let pos=[],ind=[],colors=[],N=32,H=seams?seams*8:rings.length-1
+ let pos=[],ind=[],colors=[],N=24,H=seams?seams*6:rings.length-1
  for(let j=0;j<=H;j++){
   let h=j/H*(rings.length-1),a=rings[Math.floor(h)],b=rings[min(rings.length-1,Math.ceil(h))],q=h%1
   let [Y,R,D,Z=0]=a.map((v,k)=>v*(1-q)+b[k]*q)
   for(let i=0;i<N;i++){
-   let theta=i*2*pi/N,loft=seams?abs(sin(j*pi/8))**.44:1
-   let w=.92+.08*loft+.016*sin(theta*8+j*.26)+.012*cos(theta*5-j*.42)
-   pos.push(R*w*cos(theta),Y+.0016*sin(theta*6+j*.3),D*w*sin(theta)+Z)
-   let tint=.63+.37*loft;colors.push(tint,tint,tint)
+   let theta=i*2*pi/N,loft=seams?abs(sin(j*pi/6))**.44:1
+   let w=.92+.08*loft
+   pos.push(R*w*cos(theta),Y,D*w*sin(theta)+Z)
+   let tint=.72+.28*loft;colors.push(tint,tint,tint)
    if(j>0){let u=(j-1)*N+i,v=(j-1)*N+(i+1)%N;ind.push(u,u+N,v,v,u+N,v+N)}
   }
  }
@@ -36,197 +35,649 @@ function shell(parent,c,rings,x=0,y=0,z=0,seams=0){
  let m=surface(c).clone();m.vertexColors=true;m.side=T.DoubleSide
  return put(parent,g,m,x,y,z)
 }
-function lantern(parent,x,y,z){
- let l=joint(parent,'Lamp',x,y,z),rim=0xa77536
- cyl(l,rim,0,0,0,.066,.055,.082);cyl(l,new T.MeshStandardMaterial({color:0xffd57a,emissive:0xff9023,emissiveIntensity:1.2}),0,.107,0,.049,.14)
- cyl(l,rim,0,.199,0,.045,.061,.084)
- for(let s of [-1,1])cyl(l,rim,.065*s,.11,0,.006,.179)
- cord(l,rim,[[-.068,.17,0],[0,.29,0],[.068,.17,0]],.006)
+function lantern(parent,x,y,z,hang=false){
+ let l=joint(parent,'Lamp',x,y,z)
+ // Real textured copper hurricane kerosene lantern (wire handle bail centered in curled palm grip)
+ M3D.placeModel(l,'models/props/lantern.glb',{height:.29,y:hang?-.278:0,prop:true,frustumCulled:false,emissive:0xff9a28,emissiveIntensity:.32})
+ const bulb=new T.Mesh(new T.SphereGeometry(.034,8,6),new T.MeshBasicMaterial({color:0xffe59c}))
+ bulb.position.set(0,hang?-.18:.10,0);l.add(bulb)
  return l
 }
-// Each role keeps the expression rig of its base mesh. Shape changes are
-// applied before the speech and blink system captures the neutral face.
+
+// Each character maps to a distinct, textured, rigged Microsoft Rocketbox avatar (MIT License)
+// with shared 25-clip mocap animations and 67 ARKit/Viseme facial blendshapes.
 const portraits={
- Arjun:  {hat:0x233343,trim:0xde7629,style:'stripe',jaw:1.04,cheek:1,nose:1,height:1,width:1},
- Meera:  {hat:0xe8cf9b,trim:0x993f2b,style:'pom',jaw:.95,cheek:1.04,nose:1,height:.94,width:1},
- Kabir:  {hat:0x952631,trim:0xefe0bc,style:'fold',jaw:1.07,cheek:1.01,nose:1.08,height:1.035,width:1.04},
- Nisha:  {hat:0x293240,trim:0x80bab3,style:'earflap',jaw:.94,cheek:1,nose:.96,height:.96,width:.98},
- Pemba:  {hat:0x792832,trim:0xffb749,style:'wrap',jaw:1.02,cheek:1.03,nose:1,height:.91,width:1.05},
- Dawa:   {hat:0x343e29,trim:0xc69955,style:'brim',jaw:1.03,cheek:.97,nose:1.03,height:.98,width:1},
- Tara:   {hat:0xc05526,trim:0xffd789,style:'peak',jaw:1.18,cheek:1.09,nose:1.15,height:1.015,width:.97,skin:0xe3ae86,hair:0x472720,bag:0x873c25},
- Dev:    {hat:0x263648,trim:0x95c8bc,style:'band',jaw:.83,cheek:.94,nose:.88,height:.99,width:.96,skin:0xd99d78,hair:0x231816,bag:0x153f48},
- Mira:   {hat:0x624063,trim:0xf3bdcb,style:'muffs',jaw:1.15,cheek:.96,nose:1.14,height:.925,width:1.07,skin:0xb97959,hair:0x251820,bag:0x59507b},
- 'Tea seller':{hat:0x31585a,trim:0xebaf6a,style:'bun',jaw:1.02,cheek:.94,nose:1.14,height:.965,width:.98,skin:0xc48367,hair:0x59443a},
- Shopkeeper:{hat:0x733628,trim:0xf7cea2,style:'knit',jaw:1.18,cheek:1.09,nose:.88,height:.94,width:1.11,skin:0xba8060,hair:0x52443c}
+ Arjun:        {file:'models/chars/arjun.glb',      gender:'male',   height:1.00, width:1.00, pack:'models/props/backpack.glb', packRotY:pi, packTint:0xe0c8b0},
+ Meera:        {file:'models/chars/meera.glb',      gender:'female', height:0.95, width:0.99, pack:'models/props/backpack.glb', packRotY:pi, packTint:0xd8a88a},
+ Kabir:        {file:'models/chars/kabir.glb',      gender:'male',   height:1.03, width:1.02, pack:'models/props/rucksack.glb', packRotY:0,  packTint:0x9eb8cc},
+ Nisha:        {file:'models/chars/nisha.glb',      gender:'female', height:0.96, width:0.98, pack:'models/props/rucksack.glb', packRotY:0,  packTint:0xc4b0c8},
+ Pemba:        {file:'models/chars/pemba.glb',      gender:'female', height:0.94, width:1.03, pack:'models/props/rucksack.glb', packRotY:0,  packTint:0xc8b49c},
+ Dawa:         {file:'models/chars/dawa.glb',       gender:'male',   height:0.99, width:1.00, pack:'models/props/rucksack.glb', packRotY:0,  packTint:0xb0bc98},
+ Tara:         {file:'models/chars/tara.glb',       gender:'female', height:0.97, width:0.98, pack:'models/props/backpack.glb', packRotY:pi, packTint:0xd8b094},
+ Dev:          {file:'models/chars/dev.glb',        gender:'male',   height:0.99, width:0.98, pack:'models/props/rucksack.glb', packRotY:0,  packTint:0x9ab0b5},
+ Mira:         {file:'models/chars/mira.glb',       gender:'female', height:0.94, width:1.00, pack:'models/props/backpack.glb', packRotY:pi, packTint:0xd2b8cc},
+ 'Tea seller': {file:'models/chars/tea_seller.glb', gender:'female', height:0.96, width:0.99, pack:null},
+ Shopkeeper:   {file:'models/chars/shopkeeper.glb', gender:'male',   height:0.97, width:1.04, pack:null}
 }
-function headwear(head,torso,look,ey,hair){
- const {style,hat,trim}=look
- const cap=joint(head,'Beanie',0,ey+.056,-.004)
- cap.rotation.x=-.17
- const band=(y,h,c,r=.103)=>shell(cap,c,[[y,r-.003,.121],[y+.003,r,.126],[y+h-.003,r,.126],[y+h,r-.003,.121]])
- const bare=['band','muffs','bun'].includes(style)
- if(bare){
-  oval(head,hair,0,.104,-.016,.097,.065,.117)
-  for(const s of [-1,1])oval(head,hair,s*.082,.061,-.016,.016,.062,.072)
- }else{
-  shell(cap,hat,[[-.025,.098,.119],[.016,.101,.123],[.058,.092,.111],[.087,.068,.089],[.096,.04,.056],[.104,.001,.001]])
-  band(-.021,.034,hat)
+
+function makeMorphDriver(meshes){
+ const entries=[]
+ for(const m of meshes){
+  const dict=m.morphTargetDictionary,infl=m.morphTargetInfluences
+  if(dict&&infl)entries.push({dict,infl})
  }
- if(style==='stripe'||style==='fold'||style==='knit'){
-  band(-.012,.011,trim,.105)
-  if(style==='fold')band(.005,.007,trim,.105)
-  if(style==='knit')for(let j=0;j<18;j++)oval(cap,trim,.102*sin(j*.349),.003,.126*cos(j*.349),.003,.009,.003)
+ const set=(name,val)=>{
+  const v=clamp(val,0,1)
+  for(const {dict,infl} of entries){const idx=dict[name];if(idx!==undefined)infl[idx]=v}
  }
- if(style==='pom')oval(cap,hat,0,.12,-.02,.041,.042,.041)
- if(style==='wrap'){
-  band(-.022,.046,hat,.106);band(-.011,.007,trim,.108)
-  for(let i=0;i<14;i++)oval(cap,trim,.104*sin(i*.449),.012,.125*cos(i*.449),.006,.006,.006)
- }
- if(style==='peak'||style==='brim'){
-  cap.scale.y=.76
-  oval(cap,hat,0,-.013,.049,style==='brim'?.161:.112,.011,.158)
-  band(-.004,.014,trim)
-  if(style==='peak')oval(head,hair,0,.006,-.132,.046,.121,.045).rotation.x=.36
- }
- if(style==='band'){
-  for(let i=-4;i<=4;i++)oval(head,hair,i*.019,.137-.0018*i*i,.028,.027,.04+.007*cos(i*3),.07).rotation.z=-.3
-  band(-.021,.046,hat,.111);band(-.008,.007,trim,.113)
- }
- if(style==='bun'){
-  oval(head,hair,0,.159,-.073,.059,.049,.056)
-  band(-.021,.027,hat)
- }
- if(style==='muffs'||style==='earflap'){
-  for(const s of [-1,1]){
-   oval(head,hat,s*.096,.019,0,.029,.05,.045)
-   oval(head,trim,s*.114,.018,0,.014,.036,.032)
-   if(style==='muffs')for(let j=0;j<5;j++)oval(head,hair,s*(.077+.009*sin(j*3)),.064-j*.03,-.05,.032,.05,.057)
-  }
-  if(style==='muffs')cord(head,trim,Array.from({length:19},(_,i)=>[.106*cos(i*pi/18),.03+.144*sin(i*pi/18),-.018]),.01)
- }
- if(look.bag||bare||style==='knit'){
-  shell(torso,trim,[[.535,.139,.15],[.554,.144,.157],[.578,.13,.141],[.596,.116,.121]],0,0,.011,2)
+ return (ph,blink,lift,frown,smile,glance,tired)=>{
+  if(!entries.length)return
+  const open=clamp(ph?.open||0,0,1),round=clamp(ph?.round||0,0,1),wide=clamp(ph?.wide||0,0,1)
+  const seal=clamp(ph?.seal||0,0,1),lip=clamp(ph?.lip||0,0,1)
+  set('AK_25_JawOpen',open*0.82)
+  set('AA_VI_10_aa',open*0.68*(1-round))
+  set('AA_VI_13_O',round*0.64)
+  set('AA_VI_12_I',wide*0.52)
+  set('AA_VI_01_PP',seal*0.68)
+  set('AA_VI_02_FF',lip*0.62)
+  set('AK_32_MouthFunnel',round*0.42)
+  set('AK_38_MouthPucker',round*0.30)
+  set('AK_09_EyeBlinkLeft',blink)
+  set('AK_10_EyeBlinkRight',blink)
+  set('AK_03_BrowInnerUp',lift*0.55)
+  set('AK_01_BrowDownLeft',frown*0.50)
+  set('AK_02_BrowDownRight',frown*0.50)
+  set('AK_44_MouthSmileLeft',smile*0.60)
+  set('AK_45_MouthSmileRight',smile*0.60)
+  set('AK_30_MouthFrownLeft',tired*0.35)
+  set('AK_31_MouthFrownRight',tired*0.35)
+  const g=clamp(glance*2.0,-1,1)
+  set('AK_13_EyeLookInLeft',max(0,-g)*0.5)
+  set('AK_15_EyeLookOutLeft',max(0,g)*0.5)
+  set('AK_14_EyeLookInRight',max(0,g)*0.5)
+  set('AK_16_EyeLookOutRight',max(0,-g)*0.5)
  }
 }
+
 function human(id,role=names[id]){
- const look=portraits[role],guest=role!==names[id]
- let root=new T.Group();root.name=role
- let base=joint(root,'Pelvis',0,.93,0),torso=joint(base,'Chest'),head=joint(torso,'Head',0,.669,.043)
- const girl=[1,3,4].includes(id),f=faces[id],ink=0x18212c,belt=0x31363b,c=coats[id]
+ const look=portraits[role]||portraits[names[id]]||portraits.Arjun
+ const root=new T.Group()
+ root.name=role
  root.scale.set(look.height*look.width,look.height,look.height)
- const shaped=f.p.map(n=>n*.00001)
- for(let i=0;i<shaped.length;i+=3){
-  const x=shaped[i],y=shaped[i+1],z=shaped[i+2]
-  const jaw=Math.exp(-(((y+.058)/.032)**2)),cheek=Math.exp(-(((y+.012)/.024)**2))
-  shaped[i]*=1+(look.jaw-1)*jaw+(look.cheek-1)*cheek
-  if(z>.05)shaped[i+2]+=(look.nose-1)*.045*Math.exp(-((x/.019)**2+((y+.013)/.024)**2))
+
+ // Virtual compatibility rig nodes for legacy references
+ const base=joint(root,'Pelvis',0,.92,0)
+ const torso=joint(base,'Chest',0,0,0)
+ const head=joint(torso,'Head',0,.62,0)
+ const harness=joint(root,'Harness')
+
+ // Mount Pack visibility proxy directly under root (baked fitted PackRig lives inside hiker GLBs!)
+ const pack=joint(root,'Pack',0,1.24,-.16)
+ pack.visible=!!look.pack
+
+ // Mount WristR & WristL directly under root so props follow Bip01 R/L palm grip sockets in root-local coordinates
+ const wristR=joint(root,'WristR',-.32,1.02,.10)
+ const wristL=joint(root,'WristL',.32,1.02,.10)
+ const makeLimb=s=>{
+  const suf=s<0?'R':'L'
+  const thigh=new T.Group();thigh.name='Thigh'+suf
+  const shin=new T.Group();shin.name='Shin'+suf
+  const foot=new T.Group();foot.name='Foot'+suf
+  const arm=new T.Group();arm.name='Arm'+suf
+  const elbow=new T.Group();elbow.name='Elbow'+suf
+  arm.add(elbow);thigh.add(shin);shin.add(foot)
+  const hand=()=>{}
+  return {s,thigh,shin,foot,arm,elbow,hand}
  }
- let faceGeo=new T.BufferGeometry()
- faceGeo.setAttribute('position',new T.Float32BufferAttribute(shaped,3));faceGeo.setAttribute('uv',new T.Float32BufferAttribute(f.t.map(n=>n/65535),2));faceGeo.setIndex(f.f);faceGeo.computeVertexNormals()
- let flesh=new T.MeshStandardMaterial({map:skinMaps[id===4?2:girl?1:0],color:look.skin??[0xca926f,0xe2aa87,0xb78165,0xcb9271,0xe0ac89,0xeab792][id],roughness:.7})
- let visage=put(head,faceGeo,flesh,0,0,0);visage.name='Face'
- const eyes=[],brows=[];let [ex,ey,ez]=f.eye
- for(let k of [-1,1]){
-  let eye=joint(head,'Eye'+k,k*ex,ey,ez);eyes.push(eye)
-  oval(eye,0xeaded0,0,0,0,.0129,.0129,.0129)
-  oval(eye,0x301a12,0,0,.0115,.0066,.0066,.002)
-  oval(eye,0x100e10,0,0,.013,.0033,.0033,.001)
-  oval(eye,0xffffff,.002,.002,.014,.0011,.0011,.0011)
-  let brow=[]
-  for(let j=0;j<=10;j++){
-   let X=k*(.011+.046*j/10),Y=ey+.017+.005*sin(pi*j/10)-.002*j/10
-   let hit=new T.Raycaster(new V(X,Y,.3),new V(0,0,-1)).intersectObject(visage)[0]
-   brow.push([X,Y,hit?hit.point.z:ez+.018])
+ // limbs[0] = Right (s=-1), limbs[1] = Left (s=1)
+ const limbs=[makeLimb(-1),makeLimb(1)]
+
+ // Note: All 9 hikers now have fitted shoulder-strapped backpacks/rucksacks ('PackRig', Bip01 Spine2)
+ // AND rigged trekking poles ('PoleRig', Bip01 R Hand); Tea seller has 'KettleRig' (Bip01 R Hand)!
+ let bakedPack=null,bakedPole=null,bakedKettle=null
+ if(role==='Pemba'){
+  // Hang copper hurricane lantern cleanly from her left palm grip (fingers hook wire bail!)
+  // Hand-held lantern removed per user request
+ }
+
+ // Real Rocketbox character animation, baked pack sync, two-bone arm IK & finger-curl grip state
+ let mixer=null,actions={},activeAction=null,activeName='',bones={},morphDriver=()=>{}
+ let posed=null,walkPhase=0
+ let avatarReady=false,lastUpdateMs=-1,curStride=0,curSitting=false,movingState=false
+ let requestedAction=null,headTargetYaw=0,headTargetPitch=0,waveAge=0
+ let gripState={poleSide:0,polePhase:0,poleWalk:0,kettle:false,pour:0,broom:false,sweep:0,lantern:role==='Pemba',suppress:false,breakMode:null,breakU:0,breakTarget:null}
+ const qTmp=new T.Quaternion(),qWorld=new T.Quaternion(),qInv=new T.Quaternion(),qCurl=new T.Quaternion(),qParInv=new T.Quaternion()
+ const ikGoal=new V(),ikHint=new V()
+ const mRootInv=new T.Matrix4()
+ const axUp=new V(0,1,0),axRight=new V(1,0,0),axZ=new V(0,0,1),axThumb=new V(0.35,0.25,0.90).normalize()
+ const wp=new V(),vp=new V(),vA=new V(),vB=new V(),vC=new V(),vDir=new V(),vBend=new V(),vElbow=new V(),vCur=new V(),vReq=new V()
+ const FINGER_CURLS={
+  Finger1:0.95,Finger11:1.30,Finger12:0.88,
+  Finger2:1.02,Finger21:1.36,Finger22:0.94,
+  Finger3:1.05,Finger31:1.38,Finger32:0.94,
+  Finger4:1.08,Finger41:1.36,Finger42:0.92,
+  Finger0:0.36,Finger01:0.65,Finger02:0.78
+ }
+
+ const fingerAngles=Object.entries(FINGER_CURLS)
+ function curlFingers(sideChar,amt=1){
+  if(amt<=0.01)return
+  const pfx=`Bip01 ${sideChar} `
+  for(const [fn,ang] of fingerAngles){
+   const b=bones[pfx+fn]
+   if(!b)continue
+   if(!b.userData.restQ)b.userData.restQ=b.quaternion.clone()
+   if(fn.startsWith('Finger0'))qCurl.setFromAxisAngle(axThumb,ang*amt*0.82)
+   else qCurl.setFromAxisAngle(axZ,ang*amt)
+   b.quaternion.copy(b.userData.restQ).multiply(qCurl)
   }
-  let b=cord(head,0x39241c,brow,.0027);b.userData.side=k;brows.push(b)
-  if((!guest&&(id===2||id===3))||role==="Tea seller"){
-   put(head,new T.TorusGeometry(.024,.00185,8,36),ink,k*ex,ey,ez+.026)
-   cord(head,ink,[[k*.054,ey,ez+.026],[k*.073,ey+.003,.036],[k*.082,ey,-.012]],.002)
+ }
+
+ function solveArmIK(sideChar,targetRootLocal,poleRootLocal,amt=1){
+  if(amt<=0.01)return
+  const u=bones[`Bip01 ${sideChar} UpperArm`]
+  const f=bones[`Bip01 ${sideChar} Forearm`]
+  const h=bones[`Bip01 ${sideChar} Hand`]
+  if(!u||!f||!h||!u.parent||!f.parent)return
+  root.updateWorldMatrix(true,false)
+  const targetW=ikGoal.copy(targetRootLocal).applyMatrix4(root.matrixWorld)
+  const poleW=ikHint.copy(poleRootLocal).transformDirection(root.matrixWorld)
+  u.getWorldPosition(vA)
+  f.getWorldPosition(vB)
+  h.getWorldPosition(vC)
+  const L1=vA.distanceTo(vB),L2=vB.distanceTo(vC)
+  if(L1<0.05||L2<0.05)return
+  vDir.copy(targetW).sub(vA)
+  const d=clamp(vDir.length(),0.10,L1+L2-0.015)
+  vDir.normalize()
+  const cosA=clamp((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1)
+  const sinA=Math.sqrt(max(0,1-cosA*cosA))
+  vBend.copy(poleW).addScaledVector(vDir,-poleW.dot(vDir))
+  if(vBend.lengthSq()<1e-6)vBend.set(sideChar==='L'?1:-1,-0.6,0.3)
+  vBend.normalize()
+  vElbow.copy(vA).addScaledVector(vDir,L1*cosA).addScaledVector(vBend,L1*sinA)
+
+  vCur.copy(vB).sub(vA).normalize()
+  vReq.copy(vElbow).sub(vA).normalize()
+  qWorld.setFromUnitVectors(vCur,vReq)
+  u.getWorldQuaternion(qTmp)
+  u.parent.getWorldQuaternion(qParInv).invert()
+  qWorld.multiply(qTmp)
+  u.quaternion.slerp(qParInv.multiply(qWorld),amt)
+  u.updateMatrixWorld(true)
+
+  f.getWorldPosition(vB)
+  h.getWorldPosition(vC)
+  vCur.copy(vC).sub(vB).normalize()
+  vReq.copy(targetW).sub(vB).normalize()
+  qWorld.setFromUnitVectors(vCur,vReq)
+  f.getWorldQuaternion(qTmp)
+  f.parent.getWorldQuaternion(qParInv).invert()
+  qWorld.multiply(qTmp)
+  f.quaternion.slerp(qParInv.multiply(qWorld),amt)
+  f.updateMatrixWorld(true)
+ }
+
+ function playClip(name,fade=.32,rate=1){
+  if(!mixer||!actions[name])return
+  const next=actions[name]
+  if(activeAction===next){
+   next.timeScale=rate
+   return
+  }
+  next.timeScale=rate
+  if(name==='wave'||name==='drink'||name==='phone_text'){
+   next.setLoop(T.LoopOnce,1)
+   next.clampWhenFinished=name!=='wave'
+   next.reset()
+   if(name==='wave')waveAge=0
+  }else if(!activeAction){
+   next.reset()
+  }
+  next.enabled=true
+  next.setEffectiveWeight(1)
+  next.play()
+  if(activeAction)activeAction.crossFadeTo(next,fade,false)
+  activeAction=next;activeName=name
+ }
+
+ const useExports=new URLSearchParams(location.search).get("posed")==="1"
+ const original=useExports?Promise.resolve(null):Promise.all([
+  M3D.load(look.file,{character:true,castShadow:true,receiveShadow:true}),
+  M3D.loadAnims(look.gender)
+ ])
+ original.then(result=>{
+  if(!result)return mountExport()
+  const [asset,clips]=result
+  if(!asset.scene.getObjectByProperty('isSkinnedMesh',true)||!clips.walk||!clips.idle)throw Error("Missing locomotion clips")
+  let model
+  if(asset.scene.userData.mountedOnce){
+   model=M3D.cloneSkinned(asset.scene,{character:true,castShadow:true,receiveShadow:true})
+  }else{
+   model=asset.scene
+   asset.scene.userData.mountedOnce=true
+  }
+  model.name='RocketboxAvatar'
+  const morphMeshes=[]
+  model.traverse(o=>{
+   if(o.isMesh){
+    o.frustumCulled=false
+    o.userData.sharedAsset=true
+    if(o.morphTargetDictionary)morphMeshes.push(o)
+    if(o.name&&o.name.includes('PackRig'))bakedPack=o
+    if(o.name&&o.name.includes('PoleRig'))bakedPole=o
+    if(o.name&&o.name.includes('KettleRig'))bakedKettle=o
+   }
+   if(o.isBone||o.name?.startsWith('Bip01'))bones[o.name.replaceAll('_',' ')]=o
+  })
+  if(!bakedPack)bakedPack=model.getObjectByName('PackRig')||null
+  if(!bakedPole)bakedPole=model.getObjectByName('PoleRig')||null
+  if(!bakedKettle)bakedKettle=model.getObjectByName('KettleRig')||null
+  if(bakedPack){
+   bakedPack.visible=pack.visible
+   bakedPack.frustumCulled=false
+   bakedPack.castShadow=true
+   bakedPack.receiveShadow=true
+   root.userData.packMesh=bakedPack
+  }
+  if(bakedPole){
+   bakedPole.visible=!!gripState.poleSide&&!gripState.suppress
+   bakedPole.frustumCulled=false
+   bakedPole.castShadow=true
+   bakedPole.receiveShadow=true
+   root.userData.poleMesh=bakedPole
+  }
+  if(bakedKettle){
+   bakedKettle.visible=true
+   bakedKettle.frustumCulled=false
+   bakedKettle.castShadow=true
+   bakedKettle.receiveShadow=true
+   root.userData.kettleMesh=bakedKettle
+  }
+  if(root.layers?.mask)model.traverse(o=>{o.layers.mask|=root.layers.mask})
+  root.add(model)
+  morphDriver=makeMorphDriver(morphMeshes)
+
+  const sb=bones['Bip01 Spine2']||bones['Bip01 Spine1']||bones['Bip01 Spine']
+  root.userData.spineBone=sb||null
+  root.userData.headBone=bones['Bip01 Head']||null
+  root.userData.rHandBone=bones['Bip01 R Hand']||null
+  root.userData.lHandBone=bones['Bip01 L Hand']||null
+  root.userData.pelvisBone=bones['Bip01 Pelvis']||null
+  root.userData.dirtyLayer=true
+
+  mixer=new T.AnimationMixer(model)
+  for(const [name,clip] of Object.entries(clips)){
+   actions[name]=mixer.clipAction(clip)
+  }
+  avatarReady=true
+  movingState=curStride>.16
+  const initialClip=curSitting?'sit_chair_idle':movingState?'walk':'idle'
+  playClip(initialClip,.01,1)
+  if(actions[initialClip]){
+   const dur=Math.max(.5,actions[initialClip].getClip().duration)
+   actions[initialClip].time=(id*1.37+Math.random()*2)%dur
+  }
+  mixer.update(0.016)
+  syncAttachedNodes()
+ }).catch(err=>{if(!useExports)return mountExport();throw err}).catch(err=>console.error('Avatar error',role,err))
+ async function mountExport(){
+  const file={"Arjun": "models/posed/01_arjun_holding_pole.glb", "Meera": "models/posed/02_meera_holding_pole.glb", "Kabir": "models/posed/03_kabir_holding_pole.glb", "Nisha": "models/posed/04_nisha_holding_pole.glb", "Pemba": "models/posed/05_pemba_holding_pole_and_lantern.glb", "Dawa": "models/posed/06_dawa_holding_pole.glb", "Tara": "models/posed/07_tara_holding_pole.glb", "Dev": "models/posed/08_dev_holding_pole.glb", "Mira": "models/posed/09_mira_holding_pole.glb", "Tea seller": "models/posed/10_tea_seller_holding_kettle.glb", "Shopkeeper": "models/posed/11_shopkeeper_holding_broom.glb"}[role]
+  if(!file)throw Error('Unknown role '+role)
+  const asset=await M3D.load(file,{character:true})
+  const model=asset.scene.clone(true)
+  if(role==='Tea seller'||role==='Shopkeeper'){
+   root.add(model)
+   if(root.userData.work)root.userData.work.visible=false
+   posed=()=>{model.rotation.z=.016*sin(clock*2.4);model.rotation.x=.075*(gripState.pour||0)}
+  }else{
+   if(role==='Pemba')wristL.clear()
+   posed=bindHiker(root,model,look.gender==='female',gripState,wristR,pack)
+  }
+  root.userData.posed=true
+ }
+
+ function syncAttachedNodes(){
+  if(!avatarReady)return
+  if(bakedPack)bakedPack.visible=pack.visible
+  if(bakedPole){
+   const hidePole=gripState.suppress||curSitting||!!gripState.breakMode||requestedAction==='drink'||requestedAction==='phone'||requestedAction==='sit'
+   bakedPole.visible=!!gripState.poleSide&&!hidePole
+  }
+  root.updateMatrixWorld(true)
+  mRootInv.copy(root.matrixWorld).invert()
+
+  // Sync hands directly to exact PALM GRIP midpoint (between Finger1/2/3 & slightly inward into palm)
+  const syncHand=(proxy,sideChar)=>{
+   const bone=bones[`Bip01 ${sideChar} Hand`]
+   const f1=bones[`Bip01 ${sideChar} Finger1`]
+   const f2=bones[`Bip01 ${sideChar} Finger2`]
+   const f3=bones[`Bip01 ${sideChar} Finger3`]
+   if(!bone)return
+   bone.getWorldPosition(wp)
+   if(f1&&f2&&f3){
+    f1.getWorldPosition(vA)
+    f2.getWorldPosition(vB)
+    f3.getWorldPosition(vC)
+    wp.copy(vA).add(vB).add(vC).multiplyScalar(1/3)
+    // Nudge slightly along palm-inward axis (+Y local on Finger2 bone)
+    vDir.set(0,1,0).transformDirection(f2.matrixWorld)
+    wp.addScaledVector(vDir,0.021)
+   }else if(f1){
+    f1.getWorldPosition(vp)
+    wp.lerp(vp,.55)
+   }
+   wp.applyMatrix4(mRootInv)
+   proxy.position.copy(wp)
+  }
+  syncHand(wristR,'R')
+  syncHand(wristL,'L')
+
+  // Keep Pemba's hanging lantern upright below her left palm grip
+  if(role==='Pemba'){
+   const lmp=wristL.getObjectByName('Lamp')
+   if(lmp){
+    wristL.updateWorldMatrix(true,false)
+    qInv.copy(wristL.getWorldQuaternion(qTmp)).invert()
+    lmp.quaternion.copy(qInv.multiply(root.quaternion))
+    lmp.rotateZ(0.05*sin(clock*1.9))
+    lmp.rotateX(0.04*cos(clock*1.5))
+   }
+  }
+
+  if(bones['Bip01 Head']){
+   bones['Bip01 Head'].getWorldPosition(wp).applyMatrix4(mRootInv)
+   root.userData.headWorldY=wp.y
+  }
+  // Refresh world matrices immediately so props read current-frame palm coordinates
+  root.updateMatrixWorld(true)
+ }
+
+ function stepAnimation(forceDt){
+  if(!avatarReady||!mixer)return
+  const nowMs=typeof performance!=='undefined'?performance.now():0
+  // Guarantee mixer.update() runs AT MOST ONCE per rendered frame!
+  if(lastUpdateMs>=0&&nowMs-lastUpdateMs<6){
+   syncAttachedNodes()
+   return
+  }
+  const dt=forceDt!=null?clamp(forceDt,0,.06):lastUpdateMs<0?.016:clamp((nowMs-lastUpdateMs)/1000,0,.06)
+  lastUpdateMs=nowMs
+
+  // Smooth walk hysteresis prevents choppy crossfade thrashing
+  if(curStride>.16)movingState=true
+  else if(curStride<.08)movingState=false
+
+  if(requestedAction==='wave')waveAge+=dt
+  const act=requestedAction==='wave'&&waveAge>2.35?null:requestedAction
+  // If waving while holding a trekking pole in the RIGHT hand, keep the body in idle/walk
+  // so the right hand stays planted on the pole while we procedurally wave with the FREE LEFT hand!
+  const leftHandWave=act==='wave'&&!!gripState.poleSide&&!gripState.suppress&&!curSitting
+  let clip='idle',rate=1,fade=.32
+  if(curSitting||act==='sit'){
+   clip='sit_chair_idle';fade=.4
+  }else if(gripState.breakMode){
+   // Keep torso stable in idle so our crisp 3s procedural break IK hits exact mouth/phone/watch/dog/flower!
+   clip='idle';fade=.22
+  }else if(act==='wave'&&!leftHandWave){
+   clip='wave';fade=.32
+  }else if(act==='talk'){
+   clip='talk';fade=.35
+  }else if(act==='listen'){
+   clip='listen';fade=.35
+  }else if(act==='drink'){
+   clip='drink';fade=.3
+  }else if(act==='phone'){
+   clip='phone_text';fade=.3
+  }else if(act==='work'){
+   clip='work_table';fade=.35
+  }else if(movingState){
+   clip=curStride<.52?'stroll':'walk'
+   rate=clamp(curStride*(clip==='stroll'?1.25:.92),.68,1.32)
+   fade=.28
+  }else{
+   clip='idle';fade=.42
+  }
+  playClip(clip,fade,rate)
+  if((clip==='walk'||clip==='stroll')&&activeAction){
+   const cycle=walkPhase/(2*pi)
+   activeAction.timeScale=0
+   activeAction.time=(cycle-Math.floor(cycle))*activeAction.getClip().duration
+  }
+  mixer.update(dt)
+
+  // Additive gentle head look/nod in world coordinates (safe for 3ds Max Biped axes!)
+  const hb=bones['Bip01 Head']
+  if(hb&&(abs(headTargetYaw)>.01||abs(headTargetPitch)>.01)){
+   hb.parent?.getWorldQuaternion(qInv).invert()
+   qWorld.setFromAxisAngle(axUp,clamp(headTargetYaw,-.5,.5))
+   qTmp.setFromAxisAngle(axRight,clamp(headTargetPitch,-.25,.25))
+   qWorld.multiply(qTmp)
+   hb.getWorldQuaternion(qTmp)
+   qWorld.multiply(qTmp)
+   hb.quaternion.copy(qInv.multiply(qWorld))
+  }
+
+  // Post-mixer procedural two-bone arm IK & tight finger curl so hands physically catch every prop!
+  try{
+   const bm=gripState.breakMode
+   const bu=gripState.breakU||0
+   const busyAction=curSitting||!!bm||act==='drink'||act==='phone'||act==='sit'
+   const poleActive=!!gripState.poleSide&&!gripState.suppress&&!busyAction
+   if(bakedPole)bakedPole.visible=poleActive
+   if(!gripState.suppress&&!curSitting){
+    if(bm){
+     // Smooth ease-in/out for ALL trail break animations (pet, feed, drink, phone, pick flower, watch)!
+     const bf=smooth(0,0.18,bu)*(1-smooth(0.82,1,bu))
+     if(bm==='drink'){
+      // Raise water bottle straight up to mouth and tilt head slightly back!
+      const sip=smooth(0.24,0.44,bu)*(1-smooth(0.66,0.82,bu))
+      solveArmIK('R',new V(-0.04,1.48+0.03*sip,0.28-0.04*sip),new V(-0.82,-0.45,-0.25),bf)
+      const hbD=bones['Bip01 Head']
+      if(hbD&&bf>0.02){
+       hbD.parent?.getWorldQuaternion(qInv).invert()
+       qWorld.setFromAxisAngle(axRight,-0.26*sip)
+       hbD.getWorldQuaternion(qTmp)
+       hbD.quaternion.copy(qInv.multiply(qWorld.multiply(qTmp)))
+      }
+      curlFingers('R',0.90*bf)
+     }else if(bm==='phone'){
+      // Hold phone clearly in front of chest/eyes and tilt head down to read it!
+      solveArmIK('R',new V(-0.08,1.32,0.36),new V(-0.78,-0.40,-0.35),bf)
+      const hbP=bones['Bip01 Head']
+      if(hbP&&bf>0.02){
+       hbP.parent?.getWorldQuaternion(qInv).invert()
+       qWorld.setFromAxisAngle(axRight,0.28*bf)
+       hbP.getWorldQuaternion(qTmp)
+       hbP.quaternion.copy(qInv.multiply(qWorld.multiply(qTmp)))
+      }
+      curlFingers('R',0.78*bf)
+     }else if(bm==='watch'){
+      solveArmIK('R',new V(-0.06,1.28,0.32),new V(-0.75,-0.35,-0.45),bf)
+      const hbW=bones['Bip01 Head']
+      if(hbW&&bf>0.02){
+       hbW.parent?.getWorldQuaternion(qInv).invert()
+       qWorld.setFromAxisAngle(axRight,0.28*bf)
+       hbW.getWorldQuaternion(qTmp)
+       hbW.quaternion.copy(qInv.multiply(qWorld.multiply(qTmp)))
+      }
+      curlFingers('R',0.25*bf)
+     }else if(bm==='pet'||bm==='feed'){
+      // Gently bend torso forward and reach right hand directly to Chai's head/nose!
+      const sp=bones['Bip01 Spine']||bones['Bip01 Spine1']
+      if(sp&&sp.parent&&bf>0.01){
+       sp.parent.getWorldQuaternion(qInv).invert()
+       qWorld.setFromAxisAngle(axRight,0.48*bf)
+       sp.getWorldQuaternion(qTmp)
+       sp.quaternion.copy(qInv.multiply(qWorld.multiply(qTmp)))
+       sp.updateMatrixWorld(true)
+      }
+      let tLocal=new V(-0.18,0.68+0.04*sin(bu*22),0.48)
+      if(gripState.breakTarget){
+       mRootInv.copy(root.matrixWorld).invert()
+       tLocal.copy(gripState.breakTarget).applyMatrix4(mRootInv)
+       if(bm==='pet')tLocal.x+=0.05*sin(bu*20)*bf
+       tLocal.y=clamp(tLocal.y,0.45,1.15)
+       tLocal.z=clamp(tLocal.z,0.25,0.72)
+      }
+      solveArmIK('R',tLocal,new V(-0.70,-0.40,-0.50),bf)
+      curlFingers('R',(bm==='feed'?0.72:0.32)*bf)
+     }else if(bm==='pick'){
+      // Smooth bend down to ground -> pluck flower -> rise holding flower clearly in front of chest!
+      const dip=smooth(0.06,0.38,bu)*(1-smooth(0.46,0.76,bu))
+      const sp=bones['Bip01 Spine']||bones['Bip01 Spine1']
+      if(sp&&sp.parent&&dip>0.01){
+       sp.parent.getWorldQuaternion(qInv).invert()
+       qWorld.setFromAxisAngle(axRight,0.68*dip)
+       sp.getWorldQuaternion(qTmp)
+       sp.quaternion.copy(qInv.multiply(qWorld.multiply(qTmp)))
+       sp.updateMatrixWorld(true)
+      }
+      const pickGoal=new V(-0.14,1.22*(1-dip)+0.42*dip,0.34*(1-dip)+0.52*dip)
+      solveArmIK('R',pickGoal,new V(-0.72,-0.35,-0.50),bf)
+      curlFingers('R',(bu>0.40?0.88:0.32)*bf)
+     }
+    }else if(gripState.kettle){
+     const pour=gripState.pour||0
+     solveArmIK('R',new V(-0.20,0.98+0.07*pour,0.36+0.06*pour),new V(-0.75,-0.35,-0.45),0.96)
+     // Align right hand slightly upright so baked KettleRig hangs cleanly below curled fingers
+     const hk=bones['Bip01 R Hand'],f2k=bones['Bip01 R Finger2']
+     if(hk&&f2k&&hk.parent){
+      hk.updateMatrixWorld(true);f2k.updateMatrixWorld(true)
+      vCur.set(1,0,0).transformDirection(f2k.matrixWorld).normalize()
+      vReq.set(0,-1,0).transformDirection(root.matrixWorld).normalize()
+      qWorld.setFromUnitVectors(vCur,vReq)
+      hk.getWorldQuaternion(qTmp)
+      hk.parent.getWorldQuaternion(qParInv).invert()
+      qWorld.multiply(qTmp)
+      hk.quaternion.slerp(qParInv.multiply(qWorld),0.70)
+      hk.updateMatrixWorld(true)
+     }
+     curlFingers('R',1.0)
+    }else if(gripState.broom){
+     const sw=gripState.sweep||0
+     const bBot=new V(0.18+sw*0.26,0.02,0.50)
+     const bTop=new V(-0.22+sw*0.08,1.30,0.30)
+     const bDir=bTop.clone().sub(bBot).normalize()
+     const gR=bBot.clone().addScaledVector(bDir,0.94)
+     const gL=bBot.clone().addScaledVector(bDir,0.68)
+     solveArmIK('R',gR,new V(-0.70,-0.45,-0.45),0.98)
+     solveArmIK('L',gL,new V(0.70,-0.45,-0.45),0.98)
+     curlFingers('R',1.0)
+     curlFingers('L',1.0)
+     root.userData.broomPose={bot:bBot,dir:bDir}
+    }
+    if(gripState.lantern&&!gripState.broom&&!leftHandWave){
+     solveArmIK('L',new V(0.28,1.02,0.28),new V(0.70,-0.40,-0.40),0.92)
+     curlFingers('L',1.0)
+    }
+    if(poleActive&&!(act==='wave'&&!leftHandWave)){
+     const sc=gripState.poleSide>0?'L':'R'
+     const sx=gripState.poleSide>0?1:-1
+     const contact=trailContact(root,'pole',walkPhase/(2*pi)+.5,root.userData.stride||1.2,sx*.31,.115,curStride)
+     const groundRel=contact.y,blendLift=0
+     const blendTilt=clamp((.23-contact.z)*.68,-.24,.49)
+     const blendZ=contact.z+.98*sin(blendTilt)
+     const isFem=look.gender==='female'
+     const wristToTip=isFem?0.954:1.006
+     const hyInit=groundRel+wristToTip*Math.cos(blendTilt)+blendLift
+     const poleHint=new V(sx*0.68,-0.55,-0.38)
+     solveArmIK(sc,new V(sx*0.28,hyInit,blendZ),poleHint,1.0)
+     // Align Bip01 R Hand using exact Three.js-measured PoleRig local vectors (immune to finger curl)
+     const hbGrip=bones[`Bip01 ${sc} Hand`]
+     if(hbGrip&&hbGrip.parent){
+      const axHand=isFem?new V(0.1721,-0.2214,0.9599):new V(0.0951,-0.2645,0.9597)
+      const tipInHand=isFem?new V(-0.0621,0.2374,-0.9219):new V(0.0049,0.2936,-0.9619)
+      const alignHand=()=>{
+       hbGrip.updateMatrixWorld(true)
+       vCur.copy(axHand).transformDirection(hbGrip.matrixWorld).normalize()
+       vReq.set(0,Math.cos(blendTilt),Math.sin(blendTilt)).transformDirection(root.matrixWorld).normalize()
+       qWorld.setFromUnitVectors(vCur,vReq)
+       hbGrip.getWorldQuaternion(qTmp)
+       hbGrip.parent.getWorldQuaternion(qParInv).invert()
+       qWorld.multiply(qTmp)
+       hbGrip.quaternion.copy(qParInv.multiply(qWorld))
+       hbGrip.updateMatrixWorld(true)
+      }
+      alignHand()
+      // Exact 1-pass vertical correction so the steel tip lands at EXACTLY groundRel + blendLift!
+      hbGrip.getWorldPosition(vB)
+      vC.copy(tipInHand).transformDirection(hbGrip.matrixWorld).multiplyScalar(tipInHand.length()*root.scale.y)
+      const actualTip=vB.add(vC).applyMatrix4(mRootInv.copy(root.matrixWorld).invert())
+      const dzErr=groundRel-actualTip.y,dx=contact.x-actualTip.x,dz=contact.z-actualTip.z
+      if(abs(dzErr)+abs(dx)+abs(dz)>0.003){
+       solveArmIK(sc,new V(sx*.28+dx,hyInit+dzErr,blendZ+dz),poleHint,1.0)
+       alignHand()
+      }
+     }
+     curlFingers(sc,1.0)
+     root.updateMatrixWorld(true)
+    }
+    // Natural LEFT-hand friendly wave (keeps the RIGHT hand calmly holding the planted pole!)
+    if(leftHandWave){
+     const wf=smooth(0,0.35,waveAge)*(1-smooth(1.85,2.35,waveAge))
+     const sway=Math.sin(waveAge*7.0)*0.095*wf
+     solveArmIK('L',new V(0.35+sway,1.54+0.03*Math.cos(waveAge*7.0)*wf,0.24),new V(0.86,-0.45,0.08),wf)
+     // Relaxed open palm facing forward
+     const hl=bones['Bip01 L Hand'],f2l=bones['Bip01 L Finger2']
+     if(hl&&f2l&&hl.parent&&wf>0.05){
+      hl.updateMatrixWorld(true);f2l.updateMatrixWorld(true)
+      vCur.set(1,0,0).transformDirection(f2l.matrixWorld).normalize()
+      vReq.set(0.18*Math.sin(waveAge*7.0),0.98,0.12).transformDirection(root.matrixWorld).normalize()
+      qWorld.setFromUnitVectors(vCur,vReq)
+      hl.getWorldQuaternion(qTmp)
+      hl.parent.getWorldQuaternion(qParInv).invert()
+      qWorld.multiply(qTmp)
+      hl.quaternion.slerp(qParInv.multiply(qWorld),0.75*wf)
+      hl.updateMatrixWorld(true)
+     }
+    }
+   }
+  }catch(_e){
+   console.warn('Grip IK error on',role,_e)
+  }
+  syncAttachedNodes()
+ }
+
+ root.userData={
+  role,
+  gender:look.gender,
+  setAction(name){
+   if(name!=='wave'&&requestedAction==='wave')waveAge=0
+   requestedAction=name
+  },
+  setGrip(patch){
+   if(patch===null){gripState.suppress=true;return}
+   gripState.suppress=false
+   Object.assign(gripState,patch)
+  },
+  tick(dt){stepAnimation(dt)},
+  ensureLayer1(){
+   if(root.userData.dirtyLayer){
+    root.traverse(o=>o.layers.enable(1))
+    root.userData.dirtyLayer=false
+   }
   }
  }
- if((!guest&&(id===2||id===3))||role==="Tea seller")block3(head,ink,0,ey+.006,ez+.026,.017,.003,.003)
- let hair=look.hair??(id===4?0x483630:0x241b1b)
- oval(head,hair,0,.051,-.045,.088,.11,.077)
- if(girl){
-  for(let s of [-1,1]){
-   oval(head,hair,.076*s,.043,.014,.013,.056,.04)
-   if(!guest&&id===1)cord(head,hair,[[s*.072,.082,.035],[s*.074,.036,.056],[s*.071,-.043,.048],[s*.077,-.068,.069]],.004)
-  }
-  if(!guest&&id!==4)for(let i=0;i<9;i++)oval(torso,hair,.105+.009*sin(i*2.3),.64-i*.032,.025+min(.16,i*.039),.029-i*.001,.044,.029)
+
+ let lastFaceAt=0
+ root.rig={
+  head,torso,base,limbs,
+  facePose:(ph,blink,lift,frown,smile,glance,tired)=>{lastFaceAt=performance.now();morphDriver(ph,blink,lift,frown,smile,glance,tired)}
  }
- if(id===0||id===2||id===5){
-  for(let k of [-1,1])oval(head,hair,k*.074,.058,.013,.012,.039,.034)
- }
- headwear(head,torso,look,ey,hair)
- let hip=girl?.166:.185, shoulder=girl?.182:.205
- shell(torso,c,[[-.095,hip,.144],[-.056,hip+.016,.155],[.10,hip,.144],[.24,hip-.01,.139],[.38,shoulder,.157],[.474,shoulder,.144],[.53,.167,.113],[.554,.092,.093]],0,0,0,8)
- oval(torso,ink,0,-.052,0,.188,.106,.134)
- oval(torso,c,0,.488,-.078,.212,.103,.154)
- shell(torso,c,[[.47,.15,.148],[.51,.149,.154],[.566,.124,.137],[.589,.104,.119]],0,0,.013,2)
- shell(torso,id===4?0xdf7c40:ink,[[.584,.107,.109],[.597,.112,.116],[.612,.103,.106]],0,0,.018,3)
- cord(torso,belt,[[0,-.08,.15],[0,.17,.142],[0,.38,.16],[0,.52,.167],[0,.595,.15]],.006)
- block3(torso,0xccccbd,0,.516,.175,.011,.034,.008)
- let pack=joint(torso,'Pack',0,.238,-.209)
- let bag=look.bag??[0x2a4447,0x67362b,0x373437,0x355361,0x705436,0x3b4551][id]
- shell(pack,bag,[[-.283,.126,.074],[-.25,.185,.112],[-.148,.19,.129],[.159,.18,.119],[.25,.158,.103],[.27,.1,.05]])
- oval(pack,bag,0,.24,0,.193,.096,.133)
- shell(pack,bag,[[-.208,.119,.038],[-.18,.142,.062],[.061,.129,.066],[.081,.111,.046]],0,0,-.111,1)
- block3(pack,0xd59d58,0,0,-.179,.064,.043,.006)
- let roll=cyl(pack,id===0?0xcd7d33:ink,0,-.24,-.115,.064,.438);roll.rotation.z=pi/2
- const straps=joint(torso,"Harness")
- let limbs=[]
- for(let s of [-1,1]){
-  cord(straps,ink,[[s*.145,.31,-.173],[s*.143,.554,-.04],[s*.138,.518,.111],[s*.133,.34,.146],[s*.146,.142,.105],[s*.184,.036,-.086]],.026)
-  block3(straps,belt,s*.134,.324,.166,.049,.064,.018)
-  block3(pack,ink,s*.098,.083,-.153,.034,.365,.013)
-  block3(pack,0x7c7b6d,s*.098,.125,-.166,.044,.046,.014)
-  put(pack,new T.TorusGeometry(.065,.011,8,20),ink,.139*s,-.24,-.115).rotation.y=pi/2
-  if(s===1){cyl(pack,0x819599,.18,-.078,0,.043,.218);cyl(pack,ink,.18,.046,0,.035,.041)}
-  const suffix=s<0?'R':'L'
-  let thigh=joint(base,'Thigh'+suffix,.103*s,-.025),shin=joint(thigh,'Shin'+suffix,0,-.412,0),foot=joint(shin,'Foot'+suffix,0,-.416,0)
-  shell(thigh,0x29313c,[[-.439,.079,.086],[-.39,.083,.094],[-.26,.091,.11],[-.09,.104,.119],[.013,.102,.105]],0,0,0,3)
-  oval(shin,0x212d39,0,0,0,.081,.09,.089)
-  shell(shin,0x222b33,[[-.384,.066,.07],[-.312,.073,.074],[-.252,.078,.08],[-.13,.084,.092],[-.029,.077,.085]],0,0,0,4)
-  oval(foot,0x4a372d,0,.01,0,.071,.101,.099)
-  oval(foot,0x403329,0,-.019,.054,.074,.064,.149)
-  oval(foot,0x131b21,0,-.067,.05,.079,.036,.161)
-  for(let j=0;j<4;j++)block3(foot,0x95745a,0,.043+j*.012,.098-j*.012,.09,.009,.014)
-  let arm=joint(torso,'Arm'+suffix,(shoulder+.01)*s,.425,0),elbow=joint(arm,'Elbow'+suffix,0,-.317,0)
-  oval(arm,c,0,-.021,0,.092,.118,.105)
-  // Rounded sleeve ends overlap at the pivot, including at full elbow flexion.
-  shell(arm,c,[[-.396,.001,.001],[-.384,.042,.044],[-.361,.068,.071],[-.329,.08,.083],[-.289,.082,.087],[-.19,.088,.094],[-.09,.092,.099],[.018,.081,.085]],0,0,0,4)
-  shell(elbow,c,[[-.278,.048,.049],[-.262,.059,.06],[-.239,.065,.066],[-.156,.074,.078],[-.065,.078,.083],[-.012,.082,.085],[.018,.081,.082],[.047,.067,.068],[.069,.043,.045],[.08,.001,.001]],0,0,0,4)
-  oval(elbow,c,0,0,0,.082,.083,.086)
-  oval(elbow,c,0,-.248,0,.064,.034,.065)
-  const hand=glove(elbow,s,suffix)
-  if(role==="Pemba"&&s===1)lantern(elbow,0,-.637,.018)
-  limbs.push({s,thigh,shin,foot,arm,elbow,hand})
- }
- if(role==="Meera"||role==="Tara"){
-  block3(torso,ink,0,.276,.209,.196,.13,.081)
-  cyl(torso,0x222627,0,.274,.273,.06,.112).rotation.x=pi/2
-  for(let s of [-1,1])cord(torso,ink,[[.099*s,.266,.206],[.084*s,.426,.164],[.101*s,.561,.12]],.008)
- }
- if(role==="Nisha"){
-  block3(pack,0xb92923,0,-.071,-.178,.142,.108,.022)
-  for(let j of [0,1])block3(pack,0xffffff,0,-.071,-.193,j?.026:.072,j?.072:.026,.006)
- }
- if(role==='Pemba')for(let i=0;i<5;i++)cyl(pack,0x896544,(i-2)*.055,.167,-.146,.026,.56+i*.02).rotation.z=.25
- root.rig={head,torso,base,limbs,facePose:attachExpression(id,head,visage,eyes,brows)}
+
  root.pose=(phase,stride=0,t=0,sitting=false)=>{
-  base.position.x=0; base.position.y=.93-.039*stride*abs(cos(phase))-(sitting?.42:0)
-  torso.rotation.set(.067+stride*.09+.012*sin(t*2+id),.095*stride*cos(phase),.023*stride*sin(phase))
-  head.rotation.set(-.069+.024*sin(1.7*t),.123*sin(t*.78+id),.019*cos(t+id))
-  for(let {s,thigh,shin,foot,arm,elbow,hand} of limbs){
-   let q=s*cos(phase),r=s*sin(phase)
-   thigh.rotation.x=sitting?-1.49:stride*(-.49*q-.15)
-   shin.rotation.x=sitting?1.38:stride*(.14+.72*max(0,r))
-   foot.rotation.x=-shin.rotation.x*.54
-   hand(id===4&&s===1?.02:.21,0,0,false)
-   arm.rotation.y=elbow.rotation.y=elbow.rotation.z=0
-   arm.rotation.z=s*.09;arm.rotation.x=.12+.37*q*stride
-   elbow.rotation.x=id===4&&s===1?-.77:-.35-.12*stride
+  walkPhase=phase
+  if(posed){posed(phase,stride,sitting,requestedAction);return}
+  curStride=stride;curSitting=sitting
+  headTargetYaw=clamp(head.rotation.y*0.55,-.42,.42)
+  headTargetPitch=clamp(head.rotation.x*0.30,-.20,.20)
+  if(avatarReady&&!requestedAction&&performance.now()-lastFaceAt>250){
+   const bPhase=(t+id*1.3)%(3.4+id*.25)
+   const bl=bPhase<.16?Math.sin(bPhase/.16*pi):0
+   if(typeof zeros!=='undefined'&&(mode!=='film'||visual!=='cast'))morphDriver(zeros,bl,.05,0,.08,0,0)
   }
+  stepAnimation(null)
  }
- root.pose(0);return root
+ return root
 }

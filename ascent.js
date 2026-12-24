@@ -46,13 +46,14 @@ function buildSky(){
  scene.add(sky)
  alpineData.forEach(([width,rows,r0,r1,bytes],tier)=>{
   const raw=atob(bytes),sample=new Int16Array(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer)
-  const mat=new T.MeshBasicMaterial({map:hillTextures[tier],side:T.DoubleSide,fog:false})
+  // Real-time lit StandardMaterial so Himalayan peaks receive directional sun/dawn/storm lighting
+  const mat=new T.MeshStandardMaterial({map:hillTextures[tier],roughness:.95,metalness:0,side:T.DoubleSide,fog:false})
   mat.onBeforeCompile=sh=>{
    sh.uniforms.dawn=dawnLevel;sh.uniforms.storm={value:dark?1:0}
    sh.fragmentShader='uniform float dawn,storm;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
     #include <map_fragment>
-    diffuseColor.rgb*=mix(vec3(.10,.15,.3),vec3(1.),dawn);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.129,.19,.26),storm*.96);
+    diffuseColor.rgb*=mix(vec3(.24,.30,.48),vec3(1.08),dawn);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.28,.36),storm*.92);
    `)
   }
   const jump=software?2:1
@@ -65,6 +66,7 @@ function buildSky(){
     p.setXYZ(i,r*sin(angle),sample[v*width+(u%width)]/90,-r*cos(angle))
     uv.setXY(i,u/width,1-v/rows)
    }
+   g.computeVertexNormals()
    const tile=mesh(g,mat,0,0,20)
    tile.rotation.y=at===17?0:at===4?-.04:at===6?(eventNow.task==='tonglu'?-.62:1.34):at===8?-.28:.38
    tile.name=['Glacial summit','Far ridge','Valley spur'][tier]
@@ -155,19 +157,20 @@ function buildStairs(){
  for(const [k,arr,n] of [['position',position,3],['uv',uv,2],['color',colors,3],['frost',snowiness,1]])
   geo.setAttribute(k,new T.Float32BufferAttribute(arr,n))
  geo.computeVertexNormals()
- const mat=new T.MeshPhongMaterial({map:rockMap,normalMap:bump,normalScale:new T.Vector2(.34,.34),specular:0x16191c,vertexColors:true,side:T.DoubleSide})
+ const mat=new T.MeshStandardMaterial({map:rockMap,normalMap:bump,normalScale:new T.Vector2(.45,.45),roughness:.88,metalness:0,vertexColors:true,side:T.DoubleSide})
  mat.onBeforeCompile=s=>{
   s.uniforms.ice={value:snowMap};s.uniforms.wear={value:earth}
   s.vertexShader='attribute float frost; varying float white;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwhite=frost;')
   s.fragmentShader='varying float white; uniform sampler2D ice,wear;\n'+s.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    float f=texture2D(wear,vMapUv*.53).r;
-   vec3 stone=diffuseColor.rgb*vec3(1.23,1.29,1.32)+.049;
+   vec3 stone=diffuseColor.rgb*vec3(1.18,1.22,1.25)+.04;
    vec3 powder=texture2D(ice,vMapUv*1.16).rgb;
    diffuseColor.rgb=mix(stone,powder,smoothstep(.29,.44,white-f*1.24+.094));
   `)
  }
- mesh(geo,mat,0,0,0).name='Stone stair flights'
+ const stairs=mesh(geo,mat,0,0,0)
+ stairs.name='Stone stair flights';stairs.receiveShadow=true;stairs.castShadow=true
 }
 
 // Right hand and telescoping pole. The shaft swings forward on the left step.
@@ -201,7 +204,11 @@ function swingPole(p,gait){
  walkingRig.visible=gait>.02
  if(!walkingRig.visible)return
  walkingRig.position.copy(cam.position);walkingRig.quaternion.copy(cam.quaternion)
- const reach=.535+.054*cos(p),edge=Math.tan(cam.fov*pi/360)*reach
- grip.position.set(min(.401,edge*cam.aspect*.79),-edge*(1.27-.53*gait+.11*sin(p)), -reach)
- grip.rotation.set(.09+.17*sin(p),-.15+.07*cos(p),.038+.053*sin(p))
+ // Move the grip and glove together. Recover the pole on the upswing.
+ const u=(p/(2*pi)+.5)%1,k=clamp((u-.56)/.44,0,1)
+ const push=(.28-u+smooth(0,1,k))*gait
+ const lift=sin(pi*k)**2*gait
+ const reach=.53+.24*push,edge=Math.tan(cam.fov*pi/360)*reach
+ grip.position.set(min(.40,edge*cam.aspect*.79),-edge*(1.27-.51*gait-.14*lift+.035*sin(p*2)), -reach)
+ grip.rotation.set(.76*push-.13,-.13+.045*cos(p),.04+.04*sin(p))
 }

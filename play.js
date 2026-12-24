@@ -198,7 +198,32 @@ phone('Meera','Kolkata. The phone buzzes on Arjun’s desk.',[['Answer']])
 say('The End',()=>game.line,'black',[['Main menu',()=>{save.finished=true;save.progress=null;record()}]])
 function ending(){return game.turn?'The Long Way Down':!game.played?'Call Whenever':game.honesty==='honest'&&game.trust.every(t=>t>=2)?'Five Cups':'Still Walking'}
 function chime(){note(880,2,.09);note(1320,2,.055,.38)}
-let waitId=0
+let waitId=0,themeAudio=null
+function wantThemeMusic(){
+ if(!save.sound||paused)return false
+ if(mode==='menu')return true
+ if(mode!=='walk')return false
+ if(typeof player!=='undefined'&&player&&!player.paused&&!player.ended)return false
+ if($('dialog')&&!$('dialog').hidden)return false
+ const ch=eventNow?.ch
+ if(ch!==undefined&&ch>2)return false
+ return true
+}
+function playThemeMusic(){
+ if(!wantThemeMusic())return
+ if(!themeAudio){themeAudio=new Audio('audio/sandakphu_theme.mp3');themeAudio.loop=true;themeAudio.volume=.05}
+ themeAudio.volume=.05
+ if(themeAudio.paused)themeAudio.play().catch(()=>{})
+}
+function stopThemeMusic(){
+ if(themeAudio&&!themeAudio.paused)themeAudio.pause()
+}
+if(typeof player!=='undefined'&&player){
+ player.addEventListener('play',stopThemeMusic)
+ player.addEventListener('ended',()=>{if(wantThemeMusic())playThemeMusic()})
+}
+setInterval(()=>{if(wantThemeMusic())playThemeMusic();else stopThemeMusic()},250)
+document.addEventListener('pointerdown',()=>{if(wantThemeMusic())playThemeMusic()},{once:true})
 function startQuietScene(e){
  beatQuiet=true
  $('speaker').textContent=''
@@ -221,7 +246,7 @@ function startQuietScene(e){
 }
 let autoNext=null,autoDelay=0
 function show(m){
- if(typeof party!=="undefined")for(const p of party||[])if(p?.stick10)p.stick10.visible=false
+ if(typeof party!=="undefined")for(const p of party||[]){if(p?.stick10)p.stick10.visible=false;if(p?.userData?.setGrip)p.userData.setGrip({poleSide:0});if(p?.userData?.setAction)p.userData.setAction(null)}
  resetBreaks()
  restBuilder()
  if(expedition?.shower){expedition.shower.stop();expedition.shower.disconnect()}
@@ -239,6 +264,7 @@ function show(m){
  $('film').classList.remove('rain')
 
  centerLook();mode=m;document.body.dataset.mode=m;keys={};drag=null;joy=[0,0];weather=0;timer=0;onTimer=null;beatQuiet=false;visual=''
+ if(wantThemeMusic())playThemeMusic();else stopThemeMusic()
  for(let [id,what] of Object.entries({poster:'menu',menu:'menu',tools:'menu',location:'menu',walk:'walk',dialog:'film',sceneLabel:'film'}))$(id).hidden=m!==what
  for(let id of ['world','vista','film','panel','use','notice'])$(id).hidden=true
  $('journal').hidden=$('stop').hidden=m==='menu'
@@ -321,7 +347,8 @@ function settings(){
 }
 function pause(){
  if(mode==='menu')return
- openBox('Paused');btn('box','Resume',closeBox);if(!previewing)btn('box','Restart scene',()=>{game=structuredClone(save.progress.game);go(pc)})
+ stopThemeMusic()
+ openBox('Paused');btn('box','Resume',()=>{closeBox();if(wantThemeMusic())playThemeMusic()});if(!previewing)btn('box','Restart scene',()=>{game=structuredClone(save.progress.game);go(pc)})
  btn('box','Settings',settings);btn('box','Main menu',home)
 }
 function openJournal(){
@@ -352,6 +379,7 @@ function go(i){
  save.progress=progress;save.chapters??={}
  if(!story[pc-1]||story[pc-1].ch!==e.ch||!save.chapters[e.ch])save.chapters[e.ch]=progress
  record();selected=[];shotAt=clock;show(e.type==='walk'?'walk':'film')
+ if(wantThemeMusic()&&!paused)playThemeMusic();else stopThemeMusic()
  let label=(e.ch>0&&e.ch<12?String(e.ch).padStart(2,'0')+' / ':'')+(e.ch===11&&game.turn?'Kalipokhri ridge':titles[e.ch])
  $('sceneLabel').textContent=label
  if(e.type==='walk')return startWalk(e)
@@ -440,7 +468,7 @@ function prepare(theme){
  for(let p of party){p.visible=false;scene.add(p)}
  if(decoration){
   decoration.removeFromParent()
-  decoration.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.userData.ownMap)o.material.map.dispose();if(!o.isSprite&&o.geometry&&o.geometry!==unitBox&&o.geometry!==sphere)o.geometry.dispose()})
+  M3D.safeDispose(decoration)
  }
  decoration=new T.Group();scene.add(decoration)
  groundDiscs=party.map((p,i)=>{
@@ -483,7 +511,9 @@ function prepare(theme){
  }
 }
 function positionActor(id,X,d,rot,speed=0,phase=0,sit=false){
- let p=party[id];p.visible=true;p.position.set(X,height(X,d)+.024,-d);p.rotation.y=rot;p.pose(phase,speed,clock,sit)
+ let p=party[id];p.visible=true;p.position.set(X,mode==="walk"?elevation(d,true):height(X,d)+.024,-d);p.rotation.y=rot
+ if(p.userData?.setAction&&mode!=='film'&&!expedition?.breakTime&&!expedition?.team?.some(h=>h?.action?.id===id))p.userData.setAction(sit?'sit':null)
+ p.pose(phase,speed,clock,sit)
  let disc=groundDiscs[id]
  if(disc){
   disc.visible=true;disc.position.set(X,p.position.y+.022,-d)
@@ -514,27 +544,20 @@ function frameActors(){
 function prop(task,d){
  let X=course(d)-1.65,y=height(X,d),p=joint(decoration,task,X,y,-d),wood=0x5a321a,gold=0xb78137
  if(task==='loop'){
-  cyl(p,wood,0,1,0,.185,2.4,.34)
-  for(let s of [-1,1])cord(p,wood,[[0,1.74,0],[s*.43,2.74,.14],[s*.75,3.9,.45]],.145)
-  cyl(p,0xffefb2,0,1.3,0,.275,.1)
+  M3D.placeModel(p,'models/env/birch.glb',{x:0,y:0,z:0,height:5.2,nature:true,foliage:true,sink:.08})
+  M3D.placeModel(p,'models/props/lantern.glb',{x:.45,y:0,z:.35,height:.36,prop:true,emissive:0xffd070,emissiveIntensity:.75})
+  const g=new T.PointLight(0xffcb78,4.5,6.5);g.position.set(.45,.45,.35);p.add(g)
  }else if(task==='wheel'){
   for(let s of [-1,1])block3(p,0x8b301c,s*.9,1,0,.096,2.1,.096)
   for(let i=-1;i<=1;i++){cyl(p,gold,i*.55,1.27,0,.222,.67);cyl(p,wood,i*.55,1.25,0,.027,1.3);for(let k=-2;k<=2;k++)cyl(p,0xfcc564,i*.55,1.26+.14*k,0,.233,.039)}
   for(let j of [.71,1.82,1.97])block3(p,j===1.97?gold:wood,0,j,0,2.24,.12,.67)
  }else if(task==='pond'){
-  let pond=cyl(p,new T.MeshPhongMaterial({color:0x132e33,shininess:85}),-2,.07,0,3.3,.18)
+  let pond=cyl(p,new T.MeshStandardMaterial({color:0x132e33,roughness:.18,metalness:.35}),-2,.07,0,3.3,.18)
   pond.scale.z=1.45
  }else if(task==='tea'||task==='climb'){
-  p.position.x=course(d)+2.85;p.position.y=height(p.position.x,d)-.23
-  let steel=0x4d6359
-  block3(p,steel,0,.711,0,1.73,.64,3.24);block3(p,0x23343d,0,1.32,-.44,1.6,.87,2.34);block3(p,0xe1d6ba,0,1.82,-.44,1.79,.13,2.54)
-  for(let s of [-1,1]){
-   for(let z of [-1.04,.98]){let w=cyl(p,0x12161b,.78*s,.46,z,.419,.29);w.rotation.z=pi/2;cyl(p,0x757c7e,.936*s,.46,z,.19,.032).rotation.z=pi/2}
-   for(let z of [-1.51,-.46,.64])block3(p,steel,s*.8,1.36,z,.085,.86,.072)
-   cyl(p,0xfcdf99,.62*s,.83,1.65,.112,.06).rotation.x=pi/2
-  }
-  for(let i=-4;i<=4;i++)block3(p,0x152023,i*.09,.779,1.649,.049,.388,.04)
-  block3(p,0x2b2e2f,0,.449,1.69,1.85,.132,.18)
+  p.position.x=course(d)+2.95;p.position.y=height(p.position.x,d)-.08
+  // Real textured off-road mountain 4x4 truck replacing BoxGeometry jeep
+  M3D.placeModel(p,'models/props/truck.glb',{name:'MountainTruck',x:0,y:0,z:0,height:2.45,rotY:-.18,prop:true,sink:.04})
  }else if(task==='panda'){
   cord(p,wood,[[-1.84,0,0],[-1.52,2,0],[-.44,2.47,0],[.52,2.5,0]],.13)
   oval(p,0xa54623,0,2.76,0,.4,.23,.21);oval(p,0xc7672f,.29,2.91,.06,.2,.2,.19)
@@ -563,7 +586,8 @@ function startWalk(e){
 
  if(e.task!=='panda')prop(e.task,e.task==='panda'?9:e.task==='climb'?e.length-3:e.length)
  if(e.task==='packs'&&game.carry||e.task==='climb'){
-  const bag=party[2].getObjectByName('Pack').clone();bag.name='SecondPack';bag.position.set(-.292,.133,-.129);bag.scale.setScalar(.8);party[0].getObjectByName('Chest').add(bag)
+  const bag=joint(party[0],'SecondPack',-.20,1.02,-.24)
+  M3D.placeModel(bag,'models/props/rucksack.glb',{name:'SecondPackMesh',height:.42,y:-.20,z:0,prop:true,doubleSide:true,frustumCulled:false,tint:0x9eb8cc,onLoad:()=>{party[0].userData.dirtyLayer=true}})
  }
  }
  if(e.task==='loop')game.loops=0
@@ -590,12 +614,15 @@ function update(dt){
  if(moving){
   if(onSteps(dist))speed*=.78
   let u=dt*speed/max(1,hypot(lr,forward)),target=clamp(dist+u*forward*(expedition.reverse?-1:1),0,e.length),sway=x-course(dist)+u*lr*(expedition.reverse?-1:1)
-  x=course(target)+clamp(sway,-1.13,1.13)
+  const oldX=x,oldD=dist
+  x=course(target)+clamp(sway,-22,22)
   dist=target
-  movePhase+=u*4.2
-  if(movePhase-lastStep>pi){lastStep=movePhase;crunch()}
+  const travel=hypot(x-oldX,dist-oldD)
+  moving=travel>0
+  movePhase+=travel*4.2
+  if(movePhase-lastStep>pi){lastStep+=pi;crunch()}
   let deep=abs(x-course(dist))>1.54
-  game.stamina=max(0,game.stamina-dt*(sprint?9:2)*(deep?1.52:1)*(climb||game.carry?1.5:1))
+  if(moving)game.stamina=max(0,game.stamina-dt*(sprint?9:2)*(deep?1.52:1)*(climb||game.carry?1.5:1))
   if(loop)loss(dt*(has(0)?.55:1)*(deep?1.5:1))
   if(climb&&game.trust[1]>=2)game.stamina=min(100,game.stamina+dt*1.2)
  }else game.stamina=min(100,game.stamina+dt*12)
@@ -611,13 +638,16 @@ function update(dt){
  stormTick(expedition.storm,dt)
  near=dist>=e.length-1.35&&!onTimer&&!expedition.stops.some(o=>o.required&&!o.used)
  $('use').hidden=!near
- $('use').textContent=previewing?'Main menu':({wood:'Deliver the wood',tent:'Leave for the forest',tonglu:'Enter Tumling',shops:'Leave the village',jaubari:'Join the others',tea:'Sit with Meera',wheel:'Turn to Meera',loop:'Reach the tree',pond:'Fetch water',flags:'Mend the line',climb:'Put the packs down'})[e.task]||'Continue  ›'
+ const useLabel=previewing?'Main menu':({wood:'Deliver the wood',tent:'Leave for the forest',tonglu:'Enter Tumling',shops:'Leave the village',jaubari:'Join the others',tea:'Sit with Meera',wheel:'Turn to Meera',loop:'Reach the tree',pond:'Fetch water',flags:'Mend the line',climb:'Put the packs down'})[e.task]||'Continue  ›'
+ if($('use').textContent!==useLabel)$('use').textContent=useLabel
  $('fill').style.width=game.warm+'%'
- $('stats').textContent='Phone '+Math.floor(game.battery)+'%   ·   Stamina '+Math.round(game.stamina)+'%  ·  '+(loop?'Fog':Math.ceil(e.length-dist)+' m')
+ const statsLabel='Phone '+Math.floor(game.battery)+'%   ·   Stamina '+Math.round(game.stamina)+'%  ·  '+(loop?'Fog':Math.ceil(e.length-dist)+' m')
+ if($('stats').textContent!==statsLabel)$('stats').textContent=statsLabel
  if(clock>messageUntil)$('notice').hidden=true
  if(!ren)return
  party[0].visible=false
  groundDiscs[0].visible=false
+ expedition.dog?.update(dt)
  e.actors.forEach((id,i)=>independentWalk(e,id,i,dt))
  strideLevel+=(Number(moving)-strideLevel)*(1-Math.exp(-dt*10))
  const turn=Math.atan2(course(dist+4)-course(dist),4)
@@ -638,7 +668,6 @@ function update(dt){
  pitchFrame(dt)
  trailBreakFrame(expedition,dt,moving)
  ridgeWeather(expedition,dt)
- expedition.dog?.update(dt)
  if(game.late&&e.task==='packs')$('world').style.filter='brightness(.71)'
  ren.render(scene,cam)
 }
@@ -673,7 +702,7 @@ onkeydown=e=>{
   else if(mode==='walk'){
    if(k==='f')$('headlamp').click()
    if(k==='e'||k===' '){e.preventDefault();doInteract()}
-   if('pghtmcy'.includes(k))startBreak(k)
+   if('hm'.includes(k))startBreak(k)
 
   }
  }

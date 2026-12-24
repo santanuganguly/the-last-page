@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Demo 1 · Finger-Grip &amp; Shoulder-Strap Inspector</title>
+<style>
+  :root {
+    --bg: #0f1720;
+    --panel: rgba(14, 22, 32, 0.84);
+    --border: rgba(255, 224, 178, 0.22);
+    --accent: #ffbf69;
+    --text: #f5efe6;
+    --muted: #b3c0cc;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font: 13px/1.4 system-ui, -apple-system, Segoe UI, Arial, sans-serif;
+    color: var(--text);
+    background: radial-gradient(ellipse at 52% 34%, #2d404e, #0c141d 78%);
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas:active { cursor: grabbing; }
+  header {
+    position: fixed; top: 14px; left: 16px; z-index: 5; pointer-events: none;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.55);
+  }
+  header small { color: var(--accent); letter-spacing: .16em; text-transform: uppercase; font-weight: 700; font-size: 10px; }
+  header h1 { margin: 2px 0 4px; font-size: clamp(18px, 2.2vw, 26px); letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 12px; max-width: 340px; }
+
+  .presets {
+    position: fixed; top: 14px; right: 16px; z-index: 6;
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 58vw;
+  }
+  .btn {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 12px; border-radius: 6px; font: 600 12px/1 system-ui, sans-serif;
+    cursor: pointer; backdrop-filter: blur(8px); transition: .15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); color: #16212c; border-color: var(--accent); }
+
+  .panel {
+    position: fixed; left: 16px; bottom: 16px; z-index: 6; width: 295px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; backdrop-filter: blur(10px);
+    display: grid; gap: 9px;
+  }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+  .row label { color: var(--muted); white-space: nowrap; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+  .row span.val { width: 42px; text-align: right; color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 600; }
+  .seg { display: flex; gap: 5px; flex-wrap: wrap; }
+  .seg .btn { flex: 1; padding: 6px 8px; font-size: 11px; text-align: center; min-width: 58px; }
+
+  .cam-bar {
+    position: fixed; right: 16px; bottom: 16px; z-index: 6;
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 48vw;
+  }
+  .status {
+    position: fixed; top: 132px; left: 16px; z-index: 10; max-width: min(540px, calc(100vw - 32px));
+    font-size: 11px; color: #c7e2c8; background: rgba(16, 30, 24, 0.88);
+    border: 1px solid rgba(140, 210, 150, 0.35); padding: 5px 11px; border-radius: 8px;
+    word-break: break-word;
+  }
+  .link-other {
+    display: inline-block; pointer-events: auto; margin-top: 6px;
+    color: var(--accent); font-size: 12px; text-decoration: none; font-weight: 600;
+  }
+  .link-other:hover { text-decoration: underline; }
+  @media (max-width: 720px) {
+    .panel { width: calc(100vw - 32px); bottom: 60px; }
+    .presets { top: auto; bottom: 12px; right: 12px; left: 12px; max-width: none; justify-content: center; }
+    .cam-bar { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<header>
+  <small>Demo 1 / Real Rocketbox Avatars</small>
+  <h1>Finger-Grip &amp; Shoulder-Strap Lab</h1>
+  <p>Drag to orbit · Scroll to zoom. Fingers wrap directly around each handle using Rocketbox <code>Bip01 Finger0–4</code> bones.</p>
+  <a class="link-other" href="objects-demo.html">→ Open Demo 2: Interactive Three.js Objects</a>
+</header>
+
+<div class="status" id="status">Loading avatar &amp; mocap…</div>
+
+<div class="presets" id="presets">
+  <button class="btn active" data-mode="pole">Trekking Pole</button>
+  <button class="btn" data-mode="kettle">Tea Kettle</button>
+  <button class="btn" data-mode="broom">Broom (2-Hand)</button>
+  <button class="btn" data-mode="lantern">Lantern</button>
+  <button class="btn" data-mode="pack">Backpack Straps</button>
+</div>
+
+<div class="panel">
+  <div class="row">
+    <label>Character</label>
+    <div class="seg" id="charSeg"></div>
+  </div>
+  <div class="row">
+    <label>Motion</label>
+    <div class="seg" id="motionSeg">
+      <button class="btn active" data-motion="action">Action</button>
+      <button class="btn" data-motion="idle">Idle</button>
+      <button class="btn" data-motion="walk">Walk</button>
+    </div>
+  </div>
+  <div class="row">
+    <label for="curl">Finger Curl</label>
+    <input id="curl" type="range" min="0" max="1" step="0.01" value="1">
+    <span class="val" id="curlVal">100%</span>
+  </div>
+  <div class="row">
+    <label for="thumb">Thumb Wrap</label>
+    <input id="thumb" type="range" min="0" max="1" step="0.01" value="0.9">
+    <span class="val" id="thumbVal">90%</span>
+  </div>
+  <div class="row">
+    <label for="gripShift">Handle Depth</label>
+    <input id="gripShift" type="range" min="-0.04" max="0.04" step="0.002" value="0.000">
+    <span class="val" id="gripShiftVal">0 mm</span>
+  </div>
+  <div class="row">
+    <label>Guides</label>
+    <div class="seg">
+      <button class="btn" id="boneToggle">Show Bones</button>
+      <button class="btn active" id="strapToggle">Straps On</button>
+    </div>
+  </div>
+</div>
+
+<div class="cam-bar" id="camBar">
+  <button class="btn active" data-cam="focus">Close-up</button>
+  <button class="btn" data-cam="hand">Palm Grip</button>
+  <button class="btn" data-cam="front">Front Shoulders</button>
+  <button class="btn" data-cam="back">Back Pack</button>
+  <button class="btn" data-cam="full">Full Body</button>
+</div>
+
+<script src="three.js"></script>
+<script src="meshopt_decoder.js"></script>
+<script src="dogloader.js"></script>
+<script src="models3d.js?v=2"></script>
+<script>
+'use strict';
+const T = THREE, V = T.Vector3, Q = T.Quaternion;
+const pi = Math.PI, { sin, cos, abs, min, max, clamp = (v,a,b)=>min(b,max(a,v)) } = Math;
+
+const canvas = document.getElementById('c');
+const statusEl = document.getElementById('status');
+const showErr = msg => {
+  statusEl.textContent = 'ERR: ' + msg;
+  statusEl.style.background = 'rgba(130,24,24,0.92)';
+  statusEl.style.borderColor = '#ff8a80';
+  statusEl.style.color = '#fff';
+  console.error(msg);
+};
+addEventListener('error', e => showErr((e.message || 'Error') + (e.lineno ? ' @' + e.lineno : '')));
+addEventListener('unhandledrejection', e => showErr(String(e.reason?.message || e.reason || 'Promise rejected')));
+const ren = new T.WebGLRenderer({ canvas, antialias: true });
+ren.shadowMap.enabled = true;
+ren.shadowMap.type = T.PCFSoftShadowMap;
+ren.toneMapping = T.ACESFilmicToneMapping;
+ren.toneMappingExposure = 1.08;
+
+const scene = new T.Scene();
+scene.background = new T.Color(0x16222d);
+scene.fog = new T.FogExp2(0x16222d, 0.065);
+
+const cam = new T.PerspectiveCamera(36, 1, 0.02, 40);
+
+// Studio alpine lighting
+scene.add(new T.HemisphereLight(0xdbeaff, 0x5c5347, 1.15));
+const keyLight = new T.DirectionalLight(0xffe6c7, 2.3);
+keyLight.position.set(2.4, 4.2, 3.2);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.left = -2.2;
+keyLight.shadow.camera.right = 2.2;
+keyLight.shadow.camera.top = 2.6;
+keyLight.shadow.camera.bottom = -1.2;
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.normalBias = 0.02;
+scene.add(keyLight);
+
+const rimLight = new T.DirectionalLight(0x88b8ff, 0.9);
+rimLight.position.set(-2.5, 2.4, -2.6);
+scene.add(rimLight);
+
+const fillLight = new T.DirectionalLight(0xffd2a6, 0.55);
+fillLight.position.set(-1.8, 1.1, 2.2);
+scene.add(fillLight);
+
+// Stone studio floor + reference ring
+const floorTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#2d3740'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 64; i++) {
+    const x = (i % 8) * 64, y = Math.floor(i / 8) * 64;
+    const v = 42 + ((i * 29) % 18);
+    g.fillStyle = `rgb(${v},${v + 5},${v + 10})`;
+    g.fillRect(x + 2, y + 2, 60, 60);
+  }
+  const tex = new T.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(4, 4);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+})();
+const floor = new T.Mesh(
+  new T.CircleGeometry(6, 48),
+  new T.MeshStandardMaterial({ map: floorTex, roughness: 0.92, metalness: 0.02 })
+);
+floor.rotation.x = -pi / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Orbit camera state
+const orbit = { theta: 0.42, phi: 1.38, radius: 1.15, target: new V(0, 1.05, 0), goalTheta: 0.42, goalPhi: 1.38, goalRadius: 1.15, goalTarget: new V(0, 1.05, 0) };
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  orbit.goalTheta -= (e.clientX - drag.x) * 0.008;
+  orbit.goalPhi = Math.min(2.65, Math.max(0.2, orbit.goalPhi - (e.clientY - drag.y) * 0.007));
+  drag = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointerup', () => drag = null);
+canvas.addEventListener('lostpointercapture', () => drag = null);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  orbit.goalRadius = Math.min(4.8, Math.max(0.28, orbit.goalRadius * (1 + e.deltaY * 0.001)));
+}, { passive: false });
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+  ren.setSize(w, h, false);
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// ---- Interactive 3D Props (built crisply in Three.js for close-up inspection) ----
+function makeTrekkingPole() {
+  const g = new T.Group();
+  g.name = 'PoleProp';
+  const cork = new T.MeshStandardMaterial({ color: 0xb6844d, roughness: 0.88, metalness: 0.02 });
+  const rubber = new T.MeshStandardMaterial({ color: 0x1d2329, roughness: 0.72, metalness: 0.08 });
+  const yellow = new T.MeshStandardMaterial({ color: 0xf4a828, roughness: 0.36, metalness: 0.55 });
+  const carbon = new T.MeshStandardMaterial({ color: 0x26323c, roughness: 0.34, metalness: 0.65 });
+  const steel = new T.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.3, metalness: 0.85 });
+
+  // Ergonomic grip centered at (0,0,0) running along Y axis
+  const gripGeo = new T.CylinderGeometry(0.0175, 0.0155, 0.14, 18);
+  const grip = new T.Mesh(gripGeo, cork); grip.castShadow = true; g.add(grip);
+
+  // Top pommel cap (above thumb)
+  const cap = new T.Mesh(new T.SphereGeometry(0.021, 16, 12), rubber);
+  cap.scale.set(1, 0.68, 1.12); cap.position.y = 0.075; g.add(cap);
+
+  // Lower flare collar
+  const flare = new T.Mesh(new T.CylinderGeometry(0.022, 0.016, 0.02, 16), rubber);
+  flare.position.y = -0.072; g.add(flare);
+
+  // Wrist strap loop
+  const strapCurve = new T.CatmullRomCurve3([
+    new V(0, 0.068, 0.016), new V(0.028, 0.01, 0.055), new V(0.018, -0.085, 0.048),
+    new V(-0.022, -0.055, 0.015), new V(0, 0.065, -0.01)
+  ]);
+  const strap = new T.Mesh(new T.TubeGeometry(strapCurve, 24, 0.0045, 6, false), rubber);
+  g.add(strap);
+
+  // Upper/middle/lower shafts
+  const s1 = new T.Mesh(new T.CylinderGeometry(0.010, 0.0095, 0.44, 14), yellow);
+  s1.position.y = -0.29; s1.castShadow = true; g.add(s1);
+  const lock1 = new T.Mesh(new T.CylinderGeometry(0.0128, 0.0128, 0.026, 14), rubber);
+  lock1.position.y = -0.50; g.add(lock1);
+  const s2 = new T.Mesh(new T.CylinderGeometry(0.0082, 0.0072, 0.44, 12), carbon);
+  s2.position.y = -0.72; s2.castShadow = true; g.add(s2);
+  const lock2 = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 0.022, 12), rubber);
+  lock2.position.y = -0.92; g.add(lock2);
+  const tip = new T.Mesh(new T.ConeGeometry(0.0075, 0.05, 10), steel);
+  tip.rotation.x = pi; tip.position.y = -0.96; g.add(tip);
+  const basket = new T.Mesh(new T.CylinderGeometry(0.046, 0.042, 0.008, 20), rubber);
+  basket.position.y = -0.90; basket.castShadow = true; g.add(basket);
+  return g;
+}
+
+function makeTeaKettle() {
+  const pivot = new T.Group(); // (0,0,0) is exact wooden handle grip center (along X axis)
+  const body = new T.Group(); pivot.add(body);
+  const enamel = new T.MeshStandardMaterial({ color: 0x3f8da0, roughness: 0.25, metalness: 0.35 });
+  const trim = new T.MeshStandardMaterial({ color: 0x262d33, roughness: 0.45, metalness: 0.72 });
+  const brass = new T.MeshStandardMaterial({ color: 0xc2934b, roughness: 0.3, metalness: 0.8 });
+  const wood = new T.MeshStandardMaterial({ color: 0x6f4324, roughness: 0.78 });
+
+  // Wooden handle bar right at y=0 (axis along X so hand fingers curl cleanly around it!)
+  const handle = new T.Mesh(new T.CylinderGeometry(0.013, 0.013, 0.11, 16), wood);
+  handle.rotation.z = pi / 2; handle.castShadow = true; body.add(handle);
+
+  // Curved steel bail legs connecting handle ends down to kettle shoulders
+  const bailL = new T.CatmullRomCurve3([new V(-0.052, 0, 0), new V(-0.088, -0.025, 0), new V(-0.095, -0.105, 0)]);
+  const bailR = new T.CatmullRomCurve3([new V(0.052, 0, 0), new V(0.088, -0.025, 0), new V(0.095, -0.105, 0)]);
+  body.add(new T.Mesh(new T.TubeGeometry(bailL, 12, 0.0055, 8), trim));
+  body.add(new T.Mesh(new T.TubeGeometry(bailR, 12, 0.0055, 8), trim));
+
+  // Lathed enamel kettle body hanging below handle
+  const prof = [
+    new T.Vector2(0.001, -0.25), new T.Vector2(0.082, -0.25), new T.Vector2(0.105, -0.21),
+    new T.Vector2(0.108, -0.14), new T.Vector2(0.082, -0.095), new T.Vector2(0.058, -0.09),
+    new T.Vector2(0.055, -0.082)
+  ];
+  const shell = new T.Mesh(new T.LatheGeometry(prof, 28), enamel);
+  shell.castShadow = true; shell.receiveShadow = true; body.add(shell);
+
+  const rim = new T.Mesh(new T.TorusGeometry(0.058, 0.005, 8, 24), trim);
+  rim.rotation.x = pi / 2; rim.position.y = -0.088; body.add(rim);
+
+  const lid = new T.Mesh(new T.CylinderGeometry(0.048, 0.055, 0.015, 22), trim);
+  lid.position.y = -0.081; body.add(lid);
+  const knob = new T.Mesh(new T.SphereGeometry(0.013, 12, 10), wood);
+  knob.position.y = -0.068; body.add(knob);
+
+  // Curved spout pointing +Z
+  const spoutCurve = new T.CatmullRomCurve3([new V(0, -0.195, 0.09), new V(0, -0.165, 0.14), new V(0, -0.105, 0.175)]);
+  const spout = new T.Mesh(new T.TubeGeometry(spoutCurve, 14, 0.014, 10), enamel);
+  spout.castShadow = true; body.add(spout);
+  const spoutTip = new T.Mesh(new T.TorusGeometry(0.014, 0.003, 6, 14), brass);
+  spoutTip.position.set(0, -0.105, 0.175); spoutTip.rotation.x = 0.5; body.add(spoutTip);
+
+  // Tea pour stream (hidden unless pouring)
+  const streamCurve = new T.CatmullRomCurve3([new V(0, -0.105, 0.18), new V(0, -0.16, 0.24), new V(0, -0.34, 0.28)]);
+  const stream = new T.Mesh(
+    new T.TubeGeometry(streamCurve, 14, 0.0055, 8),
+    new T.MeshStandardMaterial({ color: 0xd0782e, roughness: 0.15, transparent: true, opacity: 0.88 })
+  );
+  stream.visible = false;
+  body.add(stream);
+  pivot.userData = { body, stream };
+  return pivot;
+}
+
+function makeBroom() {
+  const g = new T.Group(); // (0,0,0) = RIGHT hand grip position along Y shaft
+  const wood = new T.MeshStandardMaterial({ color: 0x8b5b33, roughness: 0.82 });
+  const rope = new T.MeshStandardMaterial({ color: 0x4f3622, roughness: 0.94 });
+  const straw = new T.MeshStandardMaterial({ color: 0xc2984f, roughness: 0.92 });
+
+  const handle = new T.Mesh(new T.CylinderGeometry(0.0155, 0.0145, 1.38, 16), wood);
+  handle.position.y = -0.30; handle.castShadow = true; g.add(handle);
+
+  const cap = new T.Mesh(new T.SphereGeometry(0.017, 12, 10), rope);
+  cap.position.y = 0.39; g.add(cap);
+
+  // Woven lashing rings
+  for (let i = 0; i < 4; i++) {
+    const r = new T.Mesh(new T.TorusGeometry(0.025 + i * 0.012, 0.007, 8, 18), rope);
+    r.rotation.x = pi / 2; r.position.y = -0.92 - i * 0.055; g.add(r);
+  }
+  // Layered twig bristles fanning out at bottom
+  const core = new T.Mesh(new T.CylinderGeometry(0.028, 0.125, 0.38, 14), straw);
+  core.position.y = -1.08; core.castShadow = true; g.add(core);
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * pi * 2 + (i % 3) * 0.1;
+    const twig = new T.Mesh(new T.CylinderGeometry(0.004, 0.007, 0.42, 6), straw);
+    twig.position.set(cos(a) * 0.058, -1.09, sin(a) * 0.058);
+    twig.rotation.z = -cos(a) * 0.24;
+    twig.rotation.x = sin(a) * 0.24;
+    twig.castShadow = true;
+    g.add(twig);
+  }
+  return g;
+}
+
+function makeLantern() {
+  const pivot = new T.Group(); // (0,0,0) = exact wire bail top grip
+  const copper = new T.MeshStandardMaterial({ color: 0x8f5634, roughness: 0.36, metalness: 0.72 });
+  const brass = new T.MeshStandardMaterial({ color: 0xc99c52, roughness: 0.32, metalness: 0.8 });
+  const glass = new T.MeshPhysicalMaterial({ color: 0xfff5e0, transparent: true, opacity: 0.38, roughness: 0.08, transmission: 0.3 });
+  const wire = new T.CatmullRomCurve3([
+    new V(-0.088, -0.10, 0), new V(-0.072, -0.015, 0), new V(0, 0.0, 0), new V(0.072, -0.015, 0), new V(0.088, -0.10, 0)
+  ]);
+  pivot.add(new T.Mesh(new T.TubeGeometry(wire, 20, 0.0055, 8), brass));
+  const gripWrap = new T.Mesh(new T.CylinderGeometry(0.010, 0.010, 0.075, 12), copper);
+  gripWrap.rotation.z = pi / 2; pivot.add(gripWrap);
+
+  const hood = new T.Mesh(new T.CylinderGeometry(0.042, 0.088, 0.048, 20), copper);
+  hood.position.y = -0.105; hood.castShadow = true; pivot.add(hood);
+  const topCap = new T.Mesh(new T.CylinderGeometry(0.036, 0.042, 0.04, 16), brass);
+  topCap.position.y = -0.07; pivot.add(topCap);
+
+  const globe = new T.Mesh(new T.CylinderGeometry(0.062, 0.062, 0.145, 22), glass);
+  globe.position.y = -0.195; pivot.add(globe);
+  for (const s of [-1, 1]) {
+    const tube = new T.Mesh(new T.CylinderGeometry(0.007, 0.007, 0.19, 8), copper);
+    tube.position.set(s * 0.082, -0.19, 0); tube.castShadow = true; pivot.add(tube);
+  }
+  const base = new T.Mesh(new T.CylinderGeometry(0.088, 0.098, 0.075, 22), copper);
+  base.position.y = -0.30; base.castShadow = true; pivot.add(base);
+  const flame = new T.Mesh(new T.SphereGeometry(0.024, 10, 8), new T.MeshBasicMaterial({ color: 0xffd27a }));
+  flame.scale.set(0.7, 1.5, 0.7); flame.position.y = -0.20; pivot.add(flame);
+  const light = new T.PointLight(0xffa94a, 3.8, 4.5, 1.6);
+  light.position.set(0, -0.20, 0.05); pivot.add(light);
+  pivot.userData = { flame, light };
+  return pivot;
+}
+
+// Contoured padded shoulder straps, sternum strap, and hip belt built directly from real bone landmarks!
+function buildShoulderStraps(anchor, sb, clavL, clavR, uArmL, uArmR, root) {
+  const savedP = root.position.clone(), savedQ = root.quaternion.clone(), savedS = root.scale.clone();
+  root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.set(1, 1, 1);
+  root.updateMatrixWorld(true);
+
+  const gp = b => { const v = new V(); b.getWorldPosition(v); return v; };
+  const sPos = gp(sb), cL = clavL ? gp(clavL) : new V(0.07, sPos.y + 0.14, 0);
+  const cR = clavR ? gp(clavR) : new V(-0.07, sPos.y + 0.14, 0);
+  const aL = uArmL ? gp(uArmL) : new V(0.20, sPos.y + 0.11, 0);
+  const aR = uArmR ? gp(uArmR) : new V(-0.20, sPos.y + 0.11, 0);
+
+  const strapGroup = new T.Group(); strapGroup.name = 'ShoulderStraps';
+  const strapMat = new T.MeshStandardMaterial({ color: 0x26292e, roughness: 0.85, metalness: 0.05 });
+  const trimMat = new T.MeshStandardMaterial({ color: 0xd06d2e, roughness: 0.65 });
+  const buckleMat = new T.MeshStandardMaterial({ color: 0x111519, roughness: 0.35, metalness: 0.4 });
+
+  // Convert a world rest-pose point directly into PackAnchor's local coordinates
+  const toA = v => anchor.worldToLocal(v.clone());
+
+  for (const s of [-1, 1]) {
+    const c = s > 0 ? cL : cR;
+    const u = s > 0 ? aL : aR;
+    // Midpoint between clavicle and upper arm socket hugs right over the trapezius muscle!
+    const shX = c.x * 0.42 + u.x * 0.58;
+    const shY = Math.max(c.y, u.y) + 0.022;
+    const shZ = (c.z + u.z) * 0.5;
+    const pts = [
+      toA(new V(shX * 0.78, shY - 0.065, -0.105)), // upper pack back corner
+      toA(new V(shX * 0.90, shY + 0.008, -0.060)), // rear shoulder rise
+      toA(new V(shX * 0.96, shY + 0.022,  0.002)), // crest over collarbone
+      toA(new V(shX * 0.97, shY - 0.055,  0.095)), // upper chest drop
+      toA(new V(shX * 0.95, shY - 0.165,  0.132)), // front chest curve
+      toA(new V(shX * 0.98, shY - 0.285,  0.102)), // lower ribcage
+      toA(new V(shX * 1.12, shY - 0.355,  0.015)), // wraps under armpit
+      toA(new V(shX * 1.00, shY - 0.375, -0.110))  // anchors into lower pack edge
+    ];
+    const curve = new T.CatmullRomCurve3(pts);
+    const geo = buildStrapRibbon(curve, 0.050, 0.015, 34);
+    const ribbon = new T.Mesh(geo, strapMat);
+    ribbon.castShadow = true; ribbon.receiveShadow = true;
+    strapGroup.add(ribbon);
+
+    // Thin accent trim stripe on the front shoulder pad
+    const subPts = curve.getPoints(34).slice(4, 24);
+    const trimCurve = new T.CatmullRomCurve3(subPts);
+    const trimGeo = buildStrapRibbon(trimCurve, 0.012, 0.019, 18);
+    strapGroup.add(new T.Mesh(trimGeo, trimMat));
+  }
+
+  // Sternum chest strap connecting both front pads + snap buckle
+  const stL = toA(new V( (cL.x * 0.42 + aL.x * 0.58) * 0.95, Math.max(cL.y, aL.y) - 0.145, 0.142));
+  const stR = toA(new V( (cR.x * 0.42 + aR.x * 0.58) * 0.95, Math.max(cR.y, aR.y) - 0.145, 0.142));
+  const stMid = stL.clone().lerp(stR, 0.5); stMid.z += 0.015;
+  const sternum = new T.Mesh(
+    new T.TubeGeometry(new T.CatmullRomCurve3([stL, stMid, stR]), 12, 0.011, 6, false),
+    strapMat
+  );
+  sternum.scale.set(1, 1, 0.65); strapGroup.add(sternum);
+  const buckle = new T.Mesh(new T.BoxGeometry(0.036, 0.026, 0.016), buckleMat);
+  buckle.position.copy(stMid); buckle.castShadow = true; strapGroup.add(buckle);
+
+  // Padded hip/waist belt wrapping snug around waist (slightly above pelvis)
+  const beltY = sPos.y - 0.285;
+  const beltPts = [
+    toA(new V(-0.15, beltY, -0.115)),
+    toA(new V(-0.175, beltY, -0.02)),
+    toA(new V(-0.155, beltY, 0.095)),
+    toA(new V(0, beltY - 0.008, 0.132)),
+    toA(new V(0.155, beltY, 0.095)),
+    toA(new V(0.175, beltY, -0.02)),
+    toA(new V(0.15, beltY, -0.115))
+  ];
+  const belt = new T.Mesh(buildStrapRibbon(new T.CatmullRomCurve3(beltPts), 0.068, 0.016, 28, new V(0, 1, 0)), strapMat);
+  belt.castShadow = true; strapGroup.add(belt);
+  const hBuckle = new T.Mesh(new T.BoxGeometry(0.052, 0.044, 0.020), buckleMat);
+  hBuckle.position.copy(toA(new V(0, beltY - 0.008, 0.141))); strapGroup.add(hBuckle);
+
+  anchor.add(strapGroup);
+  root.position.copy(savedP); root.quaternion.copy(savedQ); root.scale.copy(savedS);
+  root.updateMatrixWorld(true);
+  return strapGroup;
+}
+
+// Build an anatomical flat-ribbon strap mesh along a curve (never pinches or turns into a round hose)
+function buildStrapRibbon(curve, width, thick, segs, upHint) {
+  const pos = [], norm = [], uv = [], idx = [];
+  const pts = curve.getPoints(segs);
+  const tangs = [];
+  for (let i = 0; i <= segs; i++) {
+    tangs.push(curve.getTangent(i / segs).normalize());
+  }
+  const frames = [];
+  for (let i = 0; i <= segs; i++) {
+    const p = pts[i], t = tangs[i];
+    // Outward normal points radially away from torso center (0, 0, +0.14 in PackAnchor local frame)
+    const radial = new V(p.x, Math.max(-0.08, p.y - 0.06), p.z - 0.14);
+    let side = upHint ? upHint.clone() : new V().crossVectors(t, radial.clone().normalize());
+    if (side.lengthSq() < 1e-4) side = new V(1, 0, 0);
+    else side.normalize();
+    if (!upHint && side.x < 0) side.negate();
+    let out = new V().crossVectors(side, t).normalize();
+    if (out.dot(radial) < 0) out.negate();
+    side.crossVectors(t, out).normalize();
+    frames.push({ p, side, out });
+  }
+  const hw = width / 2, ht = thick / 2;
+  const ringPts = [[-hw, -ht], [hw, -ht], [hw, ht], [-hw, ht]];
+  for (let i = 0; i <= segs; i++) {
+    const { p, side, out } = frames[i];
+    for (let k = 0; k < 4; k++) {
+      const [sx, ox] = ringPts[k];
+      const v = p.clone().addScaledVector(side, sx).addScaledVector(out, ox);
+      pos.push(v.x, v.y, v.z);
+      norm.push(out.x, out.y, out.z);
+      uv.push(k / 3, i / segs);
+    }
+    if (i < segs) {
+      const a = i * 4, b = (i + 1) * 4;
+      for (let k = 0; k < 4; k++) {
+        const kn = (k + 1) % 4;
+        idx.push(a + k, b + k, a + kn, a + kn, b + k, b + kn);
+      }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new T.Float32BufferAttribute(norm, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Tea stool & enamel mug for Kettle pouring scene
+const teaTable = new T.Group();
+const tableTop = new T.Mesh(new T.BoxGeometry(0.46, 0.035, 0.36), new T.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.85 }));
+tableTop.position.set(0.02, 0.72, 0.56); tableTop.castShadow = true; tableTop.receiveShadow = true; teaTable.add(tableTop);
+for (const lx of [-0.18, 0.22]) for (const lz of [0.42, 0.70]) {
+  const leg = new T.Mesh(new T.CylinderGeometry(0.02, 0.017, 0.72, 8), new T.MeshStandardMaterial({ color: 0x4b311d, roughness: 0.9 }));
+  leg.position.set(lx, 0.36, lz); leg.castShadow = true; teaTable.add(leg);
+}
+const cup = new T.Mesh(new T.CylinderGeometry(0.044, 0.038, 0.088, 20), new T.MeshStandardMaterial({ color: 0xd9cbb0, roughness: 0.35, metalness: 0.2 }));
+cup.position.set(-0.08, 0.782, 0.62); cup.castShadow = true; teaTable.add(cup);
+const teaTop = new T.Mesh(new T.CylinderGeometry(0.040, 0.040, 0.005, 18), new T.MeshStandardMaterial({ color: 0x9b4d1b, roughness: 0.2 }));
+teaTop.position.set(-0.08, 0.822, 0.62); teaTable.add(teaTop);
+teaTable.visible = false;
+scene.add(teaTable);
+
+// ---- Character & Rig Management ----
+const CHARS = {
+  arjun:      { label: 'Arjun',      file: 'models/chars/arjun.glb',      gender: 'male',   pack: 'models/props/backpack.glb', packRotY: pi, packTint: 0xe0c8b0 },
+  nisha:      { label: 'Nisha',      file: 'models/chars/nisha.glb',      gender: 'female', pack: 'models/props/rucksack.glb', packRotY: 0,  packTint: 0xc4b0c8, kit: true },
+  dawa:       { label: 'Dawa',       file: 'models/chars/dawa.glb',       gender: 'male',   pack: 'models/props/rucksack.glb', packRotY: 0,  packTint: 0xb0bc98 },
+  pemba:      { label: 'Pemba',      file: 'models/chars/pemba.glb',      gender: 'female', pack: 'models/props/rucksack.glb', packRotY: 0,  packTint: 0xc8b49c },
+  tea_seller: { label: 'Tea Seller', file: 'models/chars/tea_seller.glb', gender: 'female', pack: null },
+  shopkeeper: { label: 'Shopkeeper', file: 'models/chars/shopkeeper.glb', gender: 'male',   pack: null }
+};
+
+const MODE_CHARS = {
+  pole:    ['arjun', 'nisha', 'dawa'],
+  kettle:  ['tea_seller'],
+  broom:   ['shopkeeper'],
+  lantern: ['pemba'],
+  pack:    ['nisha', 'arjun', 'dawa']
+};
+
+let state = {
+  mode: 'pole',
+  charKey: 'arjun',
+  motion: 'action',
+  curl: 1.0,
+  thumb: 0.9,
+  gripShift: 0.0,
+  showBones: false,
+  showStraps: true,
+  camPreset: 'focus'
+};
+
+let avatar = null; // { root, model, mixer, actions, bones, restLocalQ, packAnchor, straps, helpers, active }
+const propPole = makeTrekkingPole();
+const propKettle = makeTeaKettle();
+const propBroom = makeBroom();
+const propLantern = makeLantern();
+const boneGuideGroup = new T.Group();
+scene.add(boneGuideGroup);
+
+// Capture rest-pose grip socket coordinates INSIDE Hand bone BEFORE animation runs
+function captureHandSocket(bones, side) {
+  const hand = bones[`Bip01 ${side} Hand`];
+  const f1 = bones[`Bip01 ${side} Finger1`];
+  const f2 = bones[`Bip01 ${side} Finger2`];
+  const f3 = bones[`Bip01 ${side} Finger3`];
+  if (!hand || !f2) return null;
+  hand.updateWorldMatrix(true, true);
+  const f2Pos = f2.getWorldPosition(new V());
+  const f1Pos = f1 ? f1.getWorldPosition(new V()) : f2Pos;
+  const f3Pos = f3 ? f3.getWorldPosition(new V()) : f2Pos;
+  const f2Mat = f2.matrixWorld;
+  const axX = new V().setFromMatrixColumn(f2Mat, 0).normalize(); // down along finger
+  const axY = new V().setFromMatrixColumn(f2Mat, 1).normalize(); // inward toward palm!
+  const axZ = new V().setFromMatrixColumn(f2Mat, 2).normalize(); // along knuckle axis!
+  // Center of curled fist cavity: midpoint of index..ring, slightly along finger, shifted inward into palm
+  const midWorld = f1Pos.clone().lerp(f3Pos, 0.5).lerp(f2Pos, 0.5);
+  const socketWorld = midWorld.clone().addScaledVector(axX, 0.017).addScaledVector(axY, 0.025);
+  const localPos = hand.worldToLocal(socketWorld.clone());
+  // Rotation aligning socket +Y with the knuckle axis (so any cylindrical handle lies straight inside the fingers!)
+  const handQInv = hand.getWorldQuaternion(new Q()).invert();
+  const socketBasis = new T.Matrix4().makeBasis(axX, axZ, axY.clone().negate()); // Y=knuckle axis, X=finger dir, Z=-palmNormal
+  const localQ = handQInv.multiply(new Q().setFromRotationMatrix(socketBasis));
+  return { hand, localPos, localQ, localPalmNormal: axY.clone().applyQuaternion(hand.getWorldQuaternion(new Q()).invert()).normalize() };
+}
+
+// Compute and apply procedural curl directly onto Bip01 Finger0..4 (post-mixer!)
+function curlFingers(bones, side, amount, thumbAmt) {
+  const qRot = new Q();
+  const zAxis = new V(0, 0, 1);
+  // 4 fingers: index (1), middle (2), ring (3), pinky (4)
+  // Positive rotation around local +Z ALWAYS curls +X (tip) toward +Y (palm inward) on BOTH L and R hands!
+  const curls = [
+    [0.95, 1.32, 0.90], // Finger1 (index)
+    [1.02, 1.38, 0.95], // Finger2 (middle)
+    [1.05, 1.40, 0.95], // Finger3 (ring)
+    [1.08, 1.38, 0.95]  // Finger4 (pinky)
+  ];
+  for (let f = 1; f <= 4; f++) {
+    const segs = [`Bip01 ${side} Finger${f}`, `Bip01 ${side} Finger${f}1`, `Bip01 ${side} Finger${f}2`];
+    for (let s = 0; s < 3; s++) {
+      const b = bones[segs[s]];
+      if (!b) continue;
+      qRot.setFromAxisAngle(zAxis, curls[f - 1][s] * amount);
+      b.quaternion.multiply(qRot);
+    }
+  }
+  // Thumb opposition (Finger0, Finger01, Finger02)
+  const tSegs = [`Bip01 ${side} Finger0`, `Bip01 ${side} Finger01`, `Bip01 ${side} Finger02`];
+  const tAngles = [0.38, 0.68, 0.82];
+  for (let s = 0; s < 3; s++) {
+    const b = bones[tSegs[s]];
+    if (!b) continue;
+    qRot.setFromAxisAngle(zAxis, tAngles[s] * thumbAmt);
+    b.quaternion.multiply(qRot);
+  }
+}
+
+// Aim a bone's child segment toward a target world position (analytic single-bone world-space swing)
+function aimSegment(parentBone, childBone, targetWorldPos, weight = 1) {
+  if (!parentBone || !childBone || weight <= 0) return;
+  parentBone.updateWorldMatrix(true, false);
+  childBone.updateWorldMatrix(true, false);
+  const pPos = parentBone.getWorldPosition(new V());
+  const cPos = childBone.getWorldPosition(new V());
+  const curDir = cPos.sub(pPos).normalize();
+  const desDir = targetWorldPos.clone().sub(pPos).normalize();
+  const deltaWorld = new Q().setFromUnitVectors(curDir, desDir);
+  const curW = parentBone.getWorldQuaternion(new Q());
+  const goalW = deltaWorld.multiply(curW);
+  const pInv = parentBone.parent.getWorldQuaternion(new Q()).invert();
+  const goalL = pInv.multiply(goalW);
+  parentBone.quaternion.slerp(goalL, weight);
+  parentBone.updateMatrixWorld(true);
+}
+
+// Two-bone analytic arm IK placing Bip01 [L/R] Hand right at targetWorldPos!
+function solveArmIK(bones, side, targetWorldPos, elbowHintWorld, weight = 1) {
+  const uArm = bones[`Bip01 ${side} UpperArm`];
+  const fArm = bones[`Bip01 ${side} Forearm`];
+  const hand = bones[`Bip01 ${side} Hand`];
+  if (!uArm || !fArm || !hand) return;
+  uArm.updateWorldMatrix(true, true);
+  const sPos = uArm.getWorldPosition(new V());
+  const ePos = fArm.getWorldPosition(new V());
+  const hPos = hand.getWorldPosition(new V());
+  const L1 = sPos.distanceTo(ePos), L2 = ePos.distanceTo(hPos);
+  const toT = targetWorldPos.clone().sub(sPos);
+  const d = Math.max(0.08, Math.min(L1 + L2 - 0.008, toT.length()));
+  const dir = toT.normalize();
+  // Elbow bend plane defined by shoulder -> target and elbow hint
+  const hint = elbowHintWorld.clone().sub(sPos);
+  hint.addScaledVector(dir, -hint.dot(dir));
+  if (hint.lengthSq() < 1e-4) hint.set(side === 'R' ? -1 : 1, -0.5, -0.3);
+  hint.normalize();
+  const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const newElbow = sPos.clone().addScaledVector(dir, L1 * cosA).addScaledVector(hint, L1 * sinA);
+  aimSegment(uArm, fArm, newElbow, weight);
+  aimSegment(fArm, hand, targetWorldPos, weight);
+}
+
+// Aim a Hand bone's grip axis (+Y of socket, which is Finger2's +Z knuckle line) along desiredWorldAxis
+function alignHandGrip(bones, sock, desiredAxisWorld, palmForwardWorld, weight = 1) {
+  if (!sock) return;
+  const hand = sock.hand;
+  hand.updateWorldMatrix(true, false);
+  const curW = hand.getWorldQuaternion(new Q());
+  const curGripW = curW.clone().multiply(sock.localQ);
+  const curAxis = new V(0, 1, 0).applyQuaternion(curGripW).normalize();
+  const targetAxis = desiredAxisWorld.clone().normalize();
+  let goalW = new Q().setFromUnitVectors(curAxis, targetAxis).multiply(curW);
+  if (palmForwardWorld) {
+    // Also twist around targetAxis so palm/knuckles face naturally
+    const afterGrip = goalW.clone().multiply(sock.localQ);
+    const curKnuckleOut = new V(0, 0, 1).applyQuaternion(afterGrip); // -palmNormal
+    const curProj = curKnuckleOut.addScaledVector(targetAxis, -curKnuckleOut.dot(targetAxis));
+    const desProj = palmForwardWorld.clone().addScaledVector(targetAxis, -palmForwardWorld.dot(targetAxis));
+    if (curProj.lengthSq() > 1e-4 && desProj.lengthSq() > 1e-4) {
+      curProj.normalize(); desProj.normalize();
+      const twist = new Q().setFromUnitVectors(curProj, desProj);
+      goalW = twist.multiply(goalW);
+    }
+  }
+  const pInv = hand.parent.getWorldQuaternion(new Q()).invert();
+  hand.quaternion.slerp(pInv.multiply(goalW), weight);
+  hand.updateMatrixWorld(true);
+}
+
+async function loadAvatar(charKey) {
+  statusEl.style.background = '';
+  statusEl.style.borderColor = '';
+  statusEl.style.color = '';
+  statusEl.textContent = `Loading ${CHARS[charKey].label}…`;
+  try {
+  if (avatar) {
+    scene.remove(avatar.root);
+    avatar.mixer?.stopAllAction();
+    avatar = null;
+  }
+  const info = CHARS[charKey];
+  const [asset, clips] = await Promise.all([
+    M3D.load(info.file, { character: true, castShadow: true, receiveShadow: true }),
+    M3D.loadAnims(info.gender)
+  ]);
+
+  const root = new T.Group();
+  root.name = info.label;
+  const model = M3D.cloneSkinned(asset.scene, { character: true, castShadow: true, receiveShadow: true });
+  root.add(model);
+
+  const bones = {};
+  model.traverse(o => {
+    if (o.isBone || o.name?.startsWith('Bip01')) bones[o.name] = o;
+    if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; }
+  });
+
+  scene.add(root);
+  root.updateMatrixWorld(true);
+
+  const sockL = captureHandSocket(bones, 'L');
+  const sockR = captureHandSocket(bones, 'R');
+
+  // Mount socket holder groups inside Hand bones
+  const mountR = new T.Group(); mountR.name = 'GripSocketR';
+  const mountL = new T.Group(); mountL.name = 'GripSocketL';
+  if (sockR) { mountR.position.copy(sockR.localPos); mountR.quaternion.copy(sockR.localQ); sockR.hand.add(mountR); }
+  if (sockL) { mountL.position.copy(sockL.localPos); mountL.quaternion.copy(sockL.localQ); sockL.hand.add(mountL); }
+
+  // Backpack + anatomical shoulder straps welded to Bip01 Spine2
+  let packAnchor = null, straps = null;
+  const sb = bones['Bip01 Spine2'] || bones['Bip01 Spine1'];
+  if (sb && info.pack) {
+    root.updateMatrixWorld(true);
+    const sPos = sb.getWorldPosition(new V());
+    packAnchor = new T.Group(); packAnchor.name = 'PackAnchor';
+    sb.add(packAnchor);
+    packAnchor.position.copy(sb.worldToLocal(new V(0, sPos.y - 0.05, sPos.z - 0.14)));
+    packAnchor.quaternion.copy(sb.getWorldQuaternion(new Q()).invert());
+
+    const isRuck = info.pack.includes('rucksack');
+    M3D.placeModel(packAnchor, info.pack, {
+      height: isRuck ? 0.50 : 0.51,
+      x: 0, y: isRuck ? -0.26 : -0.27, z: isRuck ? -0.05 : -0.04,
+      rotY: info.packRotY || 0,
+      prop: true, doubleSide: true, frustumCulled: false, tint: info.packTint
+    });
+    if (info.kit) {
+      const kit = new T.Mesh(new T.BoxGeometry(0.13, 0.10, 0.03), new T.MeshStandardMaterial({ color: 0xb92923, roughness: 0.6 }));
+      kit.position.set(0, 0.02, -0.245); kit.castShadow = true; packAnchor.add(kit);
+      const wm = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+      const ch = new T.Mesh(new T.BoxGeometry(0.072, 0.022, 0.008), wm); ch.position.set(0, 0, -0.017); kit.add(ch);
+      const cv = new T.Mesh(new T.BoxGeometry(0.022, 0.056, 0.008), wm); cv.position.set(0, 0, -0.017); kit.add(cv);
+    }
+    try {
+      straps = buildShoulderStraps(packAnchor, sb, bones['Bip01 L Clavicle'], bones['Bip01 R Clavicle'], bones['Bip01 L UpperArm'], bones['Bip01 R UpperArm'], root);
+    } catch (strapErr) {
+      showErr('Straps: ' + strapErr.message);
+    }
+  }
+
+  const mixer = new T.AnimationMixer(model);
+  const actions = {};
+  for (const [k, clip] of Object.entries(clips)) actions[k] = mixer.clipAction(clip);
+  const active = actions.idle || Object.values(actions)[0] || null;
+  if (active) active.play();
+
+  avatar = { root, model, mixer, actions, bones, sockL, sockR, mountL, mountR, packAnchor, straps, active };
+  attachActiveProp();
+  updateCamPreset(state.camPreset, true);
+  const fCount = Object.keys(bones).filter(n => n.includes('Finger')).length;
+  statusEl.textContent = `Ready · ${info.label} · ${fCount} finger bones · pole=${!!propPole.parent} pack=${!!packAnchor} straps=${!!straps}`;
+  } catch (err) {
+    showErr((err?.message || String(err)) + (err?.stack ? ' | ' + err.stack.split('\n')[1]?.trim() : ''));
+  }
+}
+
+function detachProps() {
+  [propPole, propKettle, propBroom, propLantern].forEach(p => p.parent?.remove(p));
+}
+
+function attachActiveProp() {
+  if (!avatar) return;
+  detachProps();
+  teaTable.visible = state.mode === 'kettle';
+  if (avatar.packAnchor) avatar.packAnchor.visible = state.mode === 'pack' || state.mode === 'pole';
+  if (avatar.straps) avatar.straps.visible = state.showStraps;
+
+  if (state.mode === 'pole') {
+    avatar.mountR.add(propPole);
+    propPole.position.set(0, 0, 0);
+    propPole.rotation.set(0, 0, 0);
+  } else if (state.mode === 'kettle') {
+    // Attach kettle upright handle inside right palm socket (align wooden handle along +Y socket axis!)
+    avatar.mountR.add(propKettle);
+    propKettle.position.set(0, 0, 0);
+    propKettle.rotation.set(0, 0, -pi / 2); // kettle handle runs along local X -> rotate to local Y!
+  } else if (state.mode === 'broom') {
+    avatar.mountR.add(propBroom);
+    propBroom.position.set(0, 0, 0);
+    propBroom.rotation.set(0, 0, 0);
+  } else if (state.mode === 'lantern') {
+    avatar.mountL.add(propLantern);
+    propLantern.position.set(0, 0, 0);
+    propLantern.rotation.set(0, 0, -pi / 2); // bail top bar runs along local X -> rotate to local Y!
+  }
+}
+
+function setMotionClip(name) {
+  if (!avatar || !avatar.actions[name]) return;
+  const next = avatar.actions[name];
+  if (avatar.active === next) return;
+  next.reset().enabled = true;
+  next.setEffectiveWeight(1).play();
+  avatar.active.crossFadeTo(next, 0.25, false);
+  avatar.active = next;
+}
+
+function rebuildCharButtons() {
+  const seg = document.getElementById('charSeg');
+  seg.innerHTML = '';
+  for (const key of MODE_CHARS[state.mode]) {
+    const b = document.createElement('button');
+    b.className = 'btn' + (key === state.charKey ? ' active' : '');
+    b.textContent = CHARS[key].label;
+    b.onclick = () => {
+      state.charKey = key;
+      rebuildCharButtons();
+      loadAvatar(key);
+    };
+    seg.appendChild(b);
+  }
+}
+
+function updateCamPreset(name, instant = false) {
+  state.camPreset = name;
+  document.querySelectorAll('#camBar .btn').forEach(b => b.classList.toggle('active', b.dataset.cam === name));
+  let th = 0.45, ph = 1.38, r = 1.25, ty = 1.05, tx = 0, tz = 0;
+
+  if (name === 'focus') {
+    if (state.mode === 'pole')    { th = -0.58; ph = 1.32; r = 1.65; tx = -0.14; ty = 0.96; tz = 0.14; }
+    if (state.mode === 'kettle')  { th = -0.58; ph = 1.32; r = 0.96; tx = -0.08; ty = 0.96; tz = 0.36; }
+    if (state.mode === 'broom')   { th = 0.52;  ph = 1.34; r = 1.65; tx = 0.0;   ty = 0.90; tz = 0.16; }
+    if (state.mode === 'lantern') { th = 0.78;  ph = 1.34; r = 1.05; tx = 0.22;  ty = 0.96; tz = 0.18; }
+    if (state.mode === 'pack')    { th = 0.58;  ph = 1.26; r = 1.32; tx = 0.0;   ty = 1.26; tz = 0.0; }
+  } else if (name === 'hand') {
+    if (state.mode === 'lantern') { th = 1.05; ph = 1.36; r = 0.38; tx = 0.30; ty = 1.02; tz = 0.28; }
+    else if (state.mode === 'kettle') { th = -0.58; ph = 1.30; r = 0.38; tx = -0.14; ty = 1.06; tz = 0.36; }
+    else if (state.mode === 'broom')  { th = -0.55; ph = 1.32; r = 0.42; tx = -0.10; ty = 1.02; tz = 0.32; }
+    else { th = -0.92; ph = 1.34; r = 0.36; tx = -0.28; ty = 1.02; tz = 0.28; }
+  } else if (name === 'front') {
+    th = 0.25; ph = 1.28; r = 0.98; ty = 1.30;
+  } else if (name === 'back') {
+    th = pi - 0.35; ph = 1.30; r = 1.12; ty = 1.25;
+  } else if (name === 'full') {
+    th = 0.42; ph = 1.35; r = 2.65; ty = 0.92;
+  }
+  orbit.goalTheta = th; orbit.goalPhi = ph; orbit.goalRadius = r;
+  orbit.goalTarget.set(tx, ty, tz);
+  if (instant) {
+    orbit.theta = th; orbit.phi = ph; orbit.radius = r; orbit.target.copy(orbit.goalTarget);
+  }
+}
+
+// Wire UI
+document.querySelectorAll('#presets .btn').forEach(b => b.onclick = () => {
+  state.mode = b.dataset.mode;
+  document.querySelectorAll('#presets .btn').forEach(x => x.classList.toggle('active', x === b));
+  const allowed = MODE_CHARS[state.mode];
+  const needLoad = !allowed.includes(state.charKey);
+  if (needLoad) state.charKey = allowed[0];
+  rebuildCharButtons();
+  if (needLoad) loadAvatar(state.charKey);
+  else { attachActiveProp(); updateCamPreset('focus'); }
+});
+
+document.querySelectorAll('#motionSeg .btn').forEach(b => b.onclick = () => {
+  state.motion = b.dataset.motion;
+  document.querySelectorAll('#motionSeg .btn').forEach(x => x.classList.toggle('active', x === b));
+});
+
+document.querySelectorAll('#camBar .btn').forEach(b => b.onclick = () => updateCamPreset(b.dataset.cam));
+
+const bindSlider = (id, valId, key, fmt) => {
+  const el = document.getElementById(id), v = document.getElementById(valId);
+  el.oninput = () => { state[key] = parseFloat(el.value); v.textContent = fmt(state[key]); };
+};
+bindSlider('curl', 'curlVal', 'curl', v => Math.round(v * 100) + '%');
+bindSlider('thumb', 'thumbVal', 'thumb', v => Math.round(v * 100) + '%');
+bindSlider('gripShift', 'gripShiftVal', 'gripShift', v => Math.round(v * 1000) + ' mm');
+
+document.getElementById('boneToggle').onclick = e => {
+  state.showBones = !state.showBones;
+  e.target.classList.toggle('active', state.showBones);
+  boneGuideGroup.visible = state.showBones;
+};
+document.getElementById('strapToggle').onclick = e => {
+  state.showStraps = !state.showStraps;
+  e.target.classList.toggle('active', state.showStraps);
+  if (avatar?.straps) avatar.straps.visible = state.showStraps;
+};
+
+// Bone overlay lines so the user can visually verify finger bones wrap around each prop!
+const boneLinesMat = new T.LineBasicMaterial({ color: 0x52ffc6, depthTest: false, transparent: true, opacity: 0.9 });
+const boneDotGeo = new T.SphereGeometry(0.006, 8, 6);
+const boneDotMat = new T.MeshBasicMaterial({ color: 0xffd166, depthTest: false });
+const boneDot = new T.Mesh(boneDotGeo, boneDotMat); boneDot.renderOrder = 10; boneGuideGroup.add(boneDot);
+const boneLines = new T.LineSegments(new T.BufferGeometry(), boneLinesMat); boneLines.renderOrder = 9; boneGuideGroup.add(boneLines);
+boneGuideGroup.visible = false;
+
+function updateBoneGuides(bones, side, sock) {
+  if (!state.showBones || !sock) return;
+  const pts = [];
+  const addChain = names => {
+    for (let i = 0; i < names.length - 1; i++) {
+      const a = bones[names[i]], b = bones[names[i + 1]];
+      if (a && b) { pts.push(a.getWorldPosition(new V()), b.getWorldPosition(new V())); }
+    }
+  };
+  for (let f = 0; f <= 4; f++) addChain([`Bip01 ${side} Hand`, `Bip01 ${side} Finger${f}`, `Bip01 ${side} Finger${f}1`, `Bip01 ${side} Finger${f}2`]);
+  boneLines.geometry.dispose();
+  boneLines.geometry = new T.BufferGeometry().setFromPoints(pts);
+  boneDot.position.copy(sock.hand.localToWorld(sock.localPos.clone()));
+}
+
+let tClock = 0, lastMs = performance.now();
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (ms - lastMs) / 1000); lastMs = ms; tClock += dt;
+
+  // Smooth camera
+  const k = 1 - Math.exp(-dt * 8);
+  orbit.theta += (orbit.goalTheta - orbit.theta) * k;
+  orbit.phi += (orbit.goalPhi - orbit.phi) * k;
+  orbit.radius += (orbit.goalRadius - orbit.radius) * k;
+  orbit.target.lerp(orbit.goalTarget, k);
+  cam.position.set(
+    orbit.target.x + orbit.radius * sin(orbit.phi) * sin(orbit.theta),
+    orbit.target.y + orbit.radius * cos(orbit.phi),
+    orbit.target.z + orbit.radius * sin(orbit.phi) * cos(orbit.theta)
+  );
+  cam.lookAt(orbit.target);
+
+  if (avatar) {
+    try {
+    const { mixer, bones, sockL, sockR, mountL, mountR } = avatar;
+    setMotionClip(state.motion === 'walk' ? 'walk' : 'idle');
+    mixer.update(dt);
+    avatar.root.updateMatrixWorld(true);
+
+    // Apply small live handle-depth debug shift along local palm normal
+    if (sockR) mountR.position.copy(sockR.localPos).addScaledVector(sockR.localPalmNormal, state.gripShift);
+    if (sockL) mountL.position.copy(sockL.localPos).addScaledVector(sockL.localPalmNormal, state.gripShift);
+
+    const active = state.motion === 'action' || state.motion === 'walk';
+    let guideSide = 'R', guideSock = sockR;
+
+    if (state.mode === 'pole') {
+      const swing = state.motion === 'walk' ? sin(tClock * 5.2) * 0.08 : sin(tClock * 1.4) * 0.015;
+      const targetR = new V(-0.29, 0.99 + abs(swing) * 0.15, 0.28 + swing);
+      solveArmIK(bones, 'R', targetR, new V(-0.46, 1.06, -0.10), 1);
+      // Grip axis pointing nearly straight UP with slight natural forward tilt
+      alignHandGrip(bones, sockR, new V(-0.04, 1, 0.08), new V(0.85, 0, 0.5), 1);
+      curlFingers(bones, 'R', state.curl, state.thumb);
+      // Scale pole shaft so tip always kisses stone floor cleanly!
+      avatar.root.updateMatrixWorld(true);
+      const gripW = mountR.getWorldPosition(new V());
+      propPole.scale.y = clamp(gripW.y / 0.985, 0.72, 1.25);
+    } else if (state.mode === 'kettle') {
+      const pour = active ? Math.max(0, sin(tClock * 1.45 - 0.5)) * 0.72 : 0;
+      const targetR = new V(-0.08, 1.09 + pour * 0.07, 0.36 + pour * 0.08);
+      solveArmIK(bones, 'R', targetR, new V(-0.34, 1.07, -0.04), 1);
+      // Wooden handle horizontal left-to-right (world X), back of hand facing UP over top handle
+      alignHandGrip(bones, sockR, new V(1, 0, 0), new V(0, 1, 0), 1);
+      curlFingers(bones, 'R', state.curl, state.thumb);
+      // Keep kettle body hanging vertically by gravity, spout pointing +Z over cup, pouring forward!
+      avatar.root.updateMatrixWorld(true);
+      const pInv = mountR.getWorldQuaternion(new Q()).invert();
+      const kettleWorldQ = new Q().setFromEuler(new T.Euler(pour * 0.58, 0, 0, 'YXZ'));
+      propKettle.quaternion.copy(pInv.multiply(kettleWorldQ));
+      propKettle.userData.stream.visible = pour > 0.34;
+    } else if (state.mode === 'broom') {
+      const sweep = active ? sin(tClock * 2.8) : 0;
+      const rHand = new V(-0.16 + sweep * 0.14, 1.18, 0.28 + sweep * 0.04);
+      solveArmIK(bones, 'R', rHand, new V(-0.42, 1.16, -0.08), 1);
+      // Broom shaft axis tilts down-forward-left across the front of the body so bristles kiss the stone floor
+      const shaftDir = new V(0.28 + sweep * 0.08, 0.92, -0.26).normalize();
+      alignHandGrip(bones, sockR, shaftDir, new V(0.6, 0, 0.8), 1);
+      curlFingers(bones, 'R', state.curl, state.thumb);
+      // Place LEFT hand directly ON THE EXACT SHAFT 0.30m below right hand!
+      avatar.root.updateMatrixWorld(true);
+      const rGrip = mountR.getWorldPosition(new V());
+      const lTarget = rGrip.clone().addScaledVector(shaftDir, -0.30);
+      solveArmIK(bones, 'L', lTarget, new V(0.42, 1.14, 0.02), 1);
+      alignHandGrip(bones, sockL, shaftDir, new V(-0.6, 0, 0.8), 1);
+      curlFingers(bones, 'L', state.curl, state.thumb);
+    } else if (state.mode === 'lantern') {
+      guideSide = 'L'; guideSock = sockL;
+      const bob = state.motion === 'walk' ? sin(tClock * 5.2) * 0.05 : 0;
+      const targetL = new V(0.30, 1.02 + bob, 0.26 + sin(tClock * 1.1) * 0.03);
+      solveArmIK(bones, 'L', targetL, new V(0.46, 1.10, -0.08), 1);
+      // Wire bail top bar horizontal left-to-right (world X), back of hand facing UP over the bail
+      alignHandGrip(bones, sockL, new V(1, 0, 0), new V(0, 1, 0), 1);
+      curlFingers(bones, 'L', state.curl, state.thumb);
+      // Lantern swings freely by gravity!
+      avatar.root.updateMatrixWorld(true);
+      const swayX = sin(tClock * 2.1) * (active ? 0.14 : 0.04);
+      const swayZ = cos(tClock * 1.7) * (active ? 0.08 : 0.02);
+      const pInv = mountL.getWorldQuaternion(new Q()).invert();
+      const lWorldQ = new Q().setFromEuler(new T.Euler(swayX, 0, swayZ, 'YXZ'));
+      propLantern.quaternion.copy(pInv.multiply(lWorldQ));
+      propLantern.userData.light.intensity = 3.6 + 0.55 * sin(tClock * 14) + 0.3 * cos(tClock * 23);
+    } else if (state.mode === 'pack') {
+      // Natural slightly relaxed posture showing straps wrapping cleanly over shoulders
+      solveArmIK(bones, 'R', new V(-0.28, 0.90, 0.08), new V(-0.36, 1.12, -0.06), 0.35);
+      solveArmIK(bones, 'L', new V(0.28, 0.90, 0.08), new V(0.36, 1.12, -0.06), 0.35);
+    }
+
+    // Track focus target smoothly onto palm grip when in Hand Close-up mode
+    if (state.camPreset === 'hand') {
+      avatar.root.updateMatrixWorld(true);
+      const m = guideSide === 'L' ? mountL : mountR;
+      orbit.goalTarget.copy(m.getWorldPosition(new V()));
+    }
+    updateBoneGuides(bones, guideSide, guideSock);
+    } catch (fErr) {
+      showErr('Frame: ' + (fErr?.message || String(fErr)));
+    }
+  }
+
+  ren.render(scene, cam);
+}
+
+rebuildCharButtons();
+loadAvatar(state.charKey);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

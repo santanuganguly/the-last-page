@@ -27,15 +27,8 @@ function audio(){
  ac=new AudioContext();mix=ac.createGain();mix.connect(ac.destination);mix.gain.value=save.sound?.72:0
  noiseBuffer=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate);let data=noiseBuffer.getChannelData(0)
  for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
- let src;[src,wind]=noise(390);wind.value=.08;src.loop=true;src.start()
- setInterval(()=>{
- if(beatQuiet||!save.sound||paused||document.hidden)return
- let tense=at>=10&&at<17,root=(tense?[110,87.31,82.41,98]:[130.81,98,110,87.31])[Math.floor(beat/8)%4]
- let n=root*[2,3,4,3,4,6,4,3][beat%8]
- if(beat%8===0){note(root,6,.09);note(root*1.5,5,.045)}
- if(!tense||beat%2===0){note(n,2.7,.055);note(n*2,1.3,.011);note(n,3,.018,.32)}
- wind.setTargetAtTime(.085+weather*(.42+.12*Math.sin(beat*.7)),ac.currentTime,.6);beat++
- },660)
+ let src;[src,wind]=noise(390);wind.value=0;src.loop=true;src.start()
+ // Procedural background melody loop removed per user request
 }
 document.addEventListener('pointerdown',audio)
 function soundLabel(){ $('sound').innerHTML=icon(save.sound?'on':'off')+'<span class="caps">Sound '+(save.sound?'on':'off')+'</span>'}

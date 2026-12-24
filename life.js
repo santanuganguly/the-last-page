@@ -41,22 +41,17 @@ function animalModel(parent,name){
 function packDonkey(d){
  const p=trailGroup('Pack donkey',d,-1.67)
  p.rotation.y=.84
- let animal=animalModel(p,'donkey')
- animal.scale.setScalar(.97)
- animal.traverse(o=>{if(o.material?.map){o.material.emissiveMap=o.material.map;o.material.emissive.setScalar(.38)}})
- contact(p,0,0,1.37,2.77)
- const leather=0x522e1c
- for(const sign of [-1,1]){
-  const bag=joint(p,'Pannier',sign*.318,1.01,-.085)
-  bag.rotation.z=-sign*.13
-  shell(bag,0x935836,[[-.166,.075,.246],[-.15,.11,.3],[.128,.106,.293],[.175,.083,.264],[.185,.001,.001]])
-  for(let k of [-1,1])block3(bag,leather,0,.003,.17*k,.215,.348,.038)
-  for(let k of [-1,1])block3(bag,0xcda660,sign*.111,.034,.17*k,.012,.051,.049)
+ // Real textured Rocketbox donkey with smooth wool saddle blanket, beveled leather panniers & belly girth
+ // baked directly inside models/animals/donkey.glb as 'SaddleGear' weighted to donkey Spine1!
+ const animal=M3D.placeModel(p,'models/posed/12_donkey_with_panniers.glb',{
+  name:'DonkeyMesh',height:1.35,rotY:0,character:true,castShadow:true,receiveShadow:true,frustumCulled:false
+ })
+ // Keep hooves grounded on the trail with subtle breathing motion instead of tilting whole body
+ animal.userData.animate=t=>{
+  animal.scale.y=1+.014*sin(t*2.1)
+  animal.rotation.y=.025*sin(t*.65)
  }
- const rug=joint(p,'Wool saddle blanket',0,1.239,-.076)
- for(let i=-5;i<=5;i++)block3(rug,i%3?0x78312b:0xd6904b,0,0,i*.061,.684,.054,.062)
- cyl(rug,0x81745b,0,.116,0,.121,.74).rotation.z=pi/2
- for(let k of [-1,1])cyl(rug,leather,k*.196,.116,0,.124,.046).rotation.z=pi/2
+ contact(p,0,0,1.2,2.1)
  expedition.animals.push(animal)
 }
 // A stride has a planted phase and a shorter recovery. The ground targets
@@ -65,95 +60,74 @@ function trekPose(id,path,X,heading,dt,gait){
  const p=party[id],scale=p.scale.y,{base,limbs,head,torso}=p.rig
  let state=expedition.walkers[id]??={path,X,angle:heading,phase:gait.phase,blend:0}
  const delta=path-state.path,travel=Math.sign(delta)*hypot(delta,X-state.X)
- const reset=abs(delta)>2
+ const reset=abs(delta)>2||abs(X-state.X)>2
  const steep=onSteps(path)
  const length=scale*gait.stride*(steep?1.08:1.26)*(1+.032*sin(id*7))
- if(!reset)state.phase+=travel/length
+ if(reset){state.phase=gait.phase;state.angle=heading;state.blend=0}
+ else state.phase+=travel/length
+ p.userData.stride=length
  state.path=path;state.X=X
- state.blend+=(clamp(abs(travel)/max(.005,dt)/1.1,0,1)-state.blend)*(1-Math.exp(-11*dt))
+ state.blend+=((reset?0:clamp(abs(travel)/max(.005,dt)/.54,0,1))-state.blend)*(1-Math.exp(-11*dt))
  state.angle+=Math.atan2(sin(heading-state.angle),cos(heading-state.angle))*(1-Math.exp(-6*dt))
  const a=state.angle,f=state.blend,t=state.phase*2*pi
- positionActor(id,X,path,a)
- const Y=elevation(path,true)
- p.position.y=Y
- const stride=.55,reach=length*stride*.5
- let pelvis=.916-.037*f-.017*gait.bob*f*cos(2*t)+.003*sin(clock*2.1+id)
- const feet=limbs.map(l=>{
-  const u=(state.phase+(l.s>0?.5:0))%1
-  const r=(u+1)%1,k=clamp((r-stride)/(1-stride),0,1)
-  const along=reach*(1-2*min(r/stride,1)+2*smooth(0,1,k))*f
-  const atD=path-along*cos(a),up=elevation(atD)
-  const lift=f*sin(pi*k)*(steep?.184:.126)
-  const h=(up-Y+lift)/scale+.102
-  const z=along/scale
-  pelvis=min(pelvis,h+.025+Math.sqrt(max(.01,.824**2-z*z)))
-  return {l,h,z,k}
- })
- base.position.set(.032*sin(t+.55)*f,pelvis,0)
- torso.rotation.set(.077+f*(steep?.158:.089)+.014*sin(clock*2.3+id),.117*cos(t+.34)*f,.034*f*sin(t+.45))
- head.rotation.set(-.06+.056*sin(clock*1.07+id)-.039*f*cos(2*t),.145*sin(clock*.91+id*2),-.027*sin(t)*f)
- for(const {l:{thigh,shin,foot,arm,elbow,s,hand},h,z,k} of feet){
-  const dy=pelvis-.025-h,dist2=z*z+dy*dy
-  const knee=Math.acos(clamp((dist2-.412**2-.416**2)/(2*.412*.416),-1,1))
-  thigh.rotation.x=-Math.atan2(z,dy)-Math.atan2(.416*sin(knee),.412+.416*cos(knee))
-  shin.rotation.x=knee
-  foot.rotation.x=-thigh.rotation.x-knee+f*sin(pi*k)*(.33-.57*k)
-  arm.rotation.y=elbow.rotation.y=elbow.rotation.z=0
-  const lantern=id===4&&s===1
-  arm.rotation.x=.083+.34*gait.arms*s*f*cos(t-.38)*(lantern?.3:1)
-  arm.rotation.z=s*(.108+.034*sin(t+s))
-  elbow.rotation.x=lantern?-.74:-.44-.16*f*(1-s*cos(t-.56))
-  hand(lantern?.03:.25+.053*sin(clock*1.9+id),.03,0,false)
- }
+ if(!gait.action)pole10(p,t,f)
+ positionActor(id,X,path,a,f,t)
+ p.position.y=elevation(path,true)
+ p.rig.head.rotation.set(-.03+.03*sin(clock*1.1+id),.12*sin(clock*.85+id*2),0)
+
 }
 function equipLocal(p,id){
- const {torso,limbs}=p.rig
- const apron=joint(torso,'Apron',0,.18,.158)
- block3(apron,id===4?0x364651:0x615042,0,.028,0,.303,.51,.027)
- block3(apron,0x39302a,0,-.083,.02,.327,.036,.018)
- for(let j of [-1,1])cord(apron,0x423023,[[j*.115,.25,0],[j*.096,.355,-.07],[j*.104,.35,-.2]],.011)
- let holder=limbs[0].elbow.getObjectByName('WristR')
- const prop=joint(holder,'Work',.024,-.109,.057)
- prop.rotation.x=1.54
  if(id===4){
-  const kettle=joint(prop,'Kettle',.008,-.105,.028)
-  cyl(kettle,0x667079,0,0,0,.09,.129,.114)
-  cyl(kettle,0x2a3539,0,.07,0,.094,.023)
-  cord(kettle,0x25252a,[[0,.04,-.1],[0,.135,-.05],[0,.135,.067],[0,.05,.1]],.012)
-  cord(kettle,0x989996,[[0,-.021,.088],[0,.018,.154],[0,.091,.19]],.021)
+  // KettleRig is now baked directly inside models/chars/tea_seller.glb (weighted 100% to Bip01 R Hand)!
+  // Zero lag, zero detachment, wooden handle locked inside her curled right fist!
+  p.userData.work=null
+  p.userData.setGrip?.({kettle:true,pour:0})
  }else{
-  const broom=joint(prop,'Broom')
-  cyl(broom,0x975c31,0,-.16,0,.019,1.32)
-  cyl(broom,0xbf9149,0,-.924,0,.04,.325,.174)
-  for(let i=0;i<12;i++)cord(broom,0xb3945d,[[0,-.76,0],[.146*sin(i*2.4),-1.095,.145*cos(i*2.4)]],.012)
+  // Real textured straightened broom.glb (shaft strictly at X=0,Z=0 from Y=0 to Y=1.35)
+  const broomRig=joint(p,'BroomRig',0,0,0)
+  M3D.placeModel(broomRig,'models/props/broom.glb',{name:'ShopBroom',scale:1.35,noCenter:true,noGround:true,x:0,y:0,z:0,prop:true,frustumCulled:false,onLoad:()=>{p.userData.dirtyLayer=true}})
+  p.userData.work=broomRig
+  p.userData.setGrip?.({broom:true,sweep:0})
  }
- p.userData.work=prop
 }
 function workLocal(p,i,t){
- const {torso,limbs,head,facePose}=p.rig
+ const {head,facePose}=p.rig
  const near=abs(dist-(i?18:6))<3.2
  const cycle=(t*.215+i)%1,reach=smooth(.07,.32,cycle)*(1-smooth(.63,.89,cycle)),pour=smooth(.26,.42,cycle)*(1-smooth(.56,.69,cycle))
  const age=clock-(p.userData.greet??-10),wave=smooth(0,.42,age)*(1-smooth(1.6,2.5,age))
  const sweep=sin(t*2.56)*(1-wave)
- p.pose(0,0,t)
- p.rotation.y=i?-.75+.24*sweep:-.76+.23*reach
- torso.rotation.set(i?.21+.057*cos(t*5.12):.07+.096*reach,i?.24*sweep:.13*reach,.032*sin(t))
- head.rotation.set(near?-.065:.23,near?.29*sin(t*.61):i?.17*sweep:.1,-.046*reach)
- head.rotation.x+=wave*(.15+.13*sin(age*6))
- head.rotation.y*=1-wave
+ if(p.userData?.setAction)p.userData.setAction(wave>.25?'wave':'work')
+ if(p.userData?.setGrip){
+  if(wave>.25)p.userData.setGrip(null)
+  else if(i)p.userData.setGrip({broom:true,sweep})
+  else p.userData.setGrip({kettle:true,pour})
+ }
+ p.rotation.y=i?-.75+.16*sweep:-.76+.14*reach
+ head.rotation.set(near?-.04:.12,near?.22*sin(t*.61):i?.12*sweep:.06,0)
  if(near)facePose(zeros,smooth(.85,1,cos(t*1.62))**4,.12,0,.3,0,.1)
- limbs.forEach(({arm,elbow,s,hand})=>{
-  arm.rotation.set(i?-.37+.13*s*sweep:s<0?-.24-.57*reach:-.27,-s*(i?.42:.12),s*.146+(i?.27*sweep:0))
-  elbow.rotation.x=i?-.7-s*.26:s<0?-1.12+.12*reach:-.95
-  if(s>0)helloGesture({arm,elbow,s,hand},wave,age)
-  else hand(.055,0,0,false)
- })
+ p.pose(0,0,t)
  const prop=p.userData.work
- prop.rotation.set(i?.92:1.27+.49*reach+.84*pour,i?.22*sweep:0,i?-.43*sweep:0)
+ if(!prop)return
+ if(!i){
+  // Keep kettle upright below the curled fist with subtle forward pouring tilt
+  const holder=prop.parent
+  if(holder){
+   holder.updateWorldMatrix(true,false)
+   const qInv=holder.getWorldQuaternion(new T.Quaternion()).invert()
+   prop.quaternion.copy(qInv.multiply(p.quaternion))
+   prop.rotateX(.26*pour)
+   prop.rotateZ(.05*sin(t*1.7))
+  }
+ }else if(p.userData.broomPose){
+  const {bot,dir}=p.userData.broomPose
+  prop.position.copy(bot)
+  prop.quaternion.setFromUnitVectors(new V(0,1,0),dir)
+ }
 }
 function setupCamp(site,i){
  const p=party[0]
  p.visible=true;p.getObjectByName('Harness').visible=p.getObjectByName('Pack').visible=false
+ p.userData?.setGrip?.(null)
  const wrist=p.getObjectByName('WristR')
  const hammer=joint(wrist,'Peg hammer',.015,-.11,.034)
  hammer.rotation.x=-1.56
@@ -258,7 +232,7 @@ function weatherFX(t){
   snow.moveTo(x,y);snow.lineTo(x+l*(.24+.59*gust),y+l)
  }
  snow.stroke()
- if(ac&&wind&&save.sound)wind.setTargetAtTime(.09+amount*(.15+gust*.18),ac.currentTime,.3)
+ if(ac&&wind&&save.sound)wind.setTargetAtTime(0,ac.currentTime,.3)
  if(ac&&expedition.rain)expedition.rain.setTargetAtTime(amount*(.058+.039*gust),ac.currentTime,.2)
  return true
 }
@@ -291,24 +265,12 @@ function trailLife(e){
 function pheasant(o){
  o.name='Blood pheasant'
  let p=o.root
- const grey=0x798783
- oval(p,grey,0,.221,0,.088,.108,.176)
- oval(p,0x9e3630,0,.21,.075,.07,.086,.111)
- for(let s of [-1,1]){
-  oval(p,0x4d665d,s*.066,.245,-.027,.046,.085,.158)
-  for(let j=0;j<7;j++)oval(p,0x97a48a,s*.106,.242+.032*cos(j),.043-.019*j,.009,.027,.053).rotation.x=.36
-  for(let j=0;j<4;j++)oval(p,j%2?grey:0x444e50,s*.013*j,.279,-.207,.019,.018,.187).rotation.x=.29
-  let l=joint(p,'Leg',s*.037,.172,0);o.legs.push(l)
-  cyl(l,0xa13819,0,-.08,0,.008,.16)
-  oval(l,0x993427,0,-.154,.016,.017,.011,.039)
- }
- o.head=joint(p,'Head',0,.291,.116)
- oval(o.head,grey,0,.035,0,.061,.079,.063)
- oval(o.head,0xb92d18,0,.057,.039,.055,.04,.039)
- for(let s of [-1,1])oval(o.head,0x0b1011,s*.046,.064,.058,.01,.01,.01)
- oval(o.head,0x24272a,0,.042,.072,.019,.018,.042)
- for(let i=-2;i<=2;i++)oval(o.head,0x969794,i*.013,.111,-.032,.009,.022,.078).rotation.x=.36
- p.scale.setScalar(1.21)
+ // Real textured Rocketbox bird (MIT License) tinted crimson-sage for Himalayan blood pheasant
+ M3D.placeModel(p,'models/animals/pheasant.glb',{
+  name:'PheasantMesh',height:.46,y:0,character:true,tint:0xd28578,castShadow:true,receiveShadow:true,frustumCulled:false
+ })
+ o.head=joint(p,'Head',0,.29,.12)
+ o.legs=[]
 }
 function wildlifeFrame(o,dt){
  if(!o)return
