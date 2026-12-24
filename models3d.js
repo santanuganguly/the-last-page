@@ -405,7 +405,7 @@ const M3D = (() => {
   function setupSunLight(sun, isStorm, isNight) {
     const shadow = typeof budget==='function'?budget().shadow:2048;
     sun.castShadow = !isNight && !!shadow;
-    const size = Math.min(software?1024:2048,shadow||512);
+    const size = Math.min(software&&shadow<=1024?512:software?1024:2048,shadow||512);
     sun.shadow.mapSize.set(size, size);
     const d = 32;
     sun.shadow.camera.left = -d;

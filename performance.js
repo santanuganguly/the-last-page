@@ -111,3 +111,15 @@ function updateDetail(force=false){
   floorLOD?.(x,z)
   for(const update of detailBatches)update(x,z)
 }
+
+// Keep the first shadow pass of each shot. Reuse it on alternate walking
+// frames at Medium while continuing to animate the characters every frame.
+let previousShadowScene, shadowPhase=0
+function updateShadows(){
+  const reuse=save.quality===1 && mode==='walk' && !Stream.busy &&
+    scene===previousShadowScene && !expedition?.breakTime
+  ren.shadowMap.autoUpdate=!reuse
+  if(reuse)ren.shadowMap.needsUpdate=(shadowPhase++%2===0)
+  else shadowPhase=0
+  previousShadowScene=scene
+}

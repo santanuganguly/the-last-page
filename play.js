@@ -917,6 +917,7 @@ function tick(ms){
   timer-=min(delta,1)
   if(timer<=0){const fn=onTimer;onTimer=null;fn()}
  }
+ if(ren)updateShadows()
  const frameBefore=ren?.info.render.frame
  if(visual==='tourist')touristFrame()
  else if(visual==='activity')detailFrame(dt)
