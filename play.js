@@ -204,7 +204,7 @@ function wantThemeMusic(){
 }
 function playThemeMusic(){
  if(!wantThemeMusic())return
- if(!themeAudio){themeAudio=new Audio('audio/sandakphu_theme.mp3');themeAudio.loop=true;themeAudio.volume=.05}
+ if(!themeAudio)return
  themeAudio.volume=.05
  if(themeAudio.paused)themeAudio.play().catch(()=>{})
 }
@@ -229,8 +229,7 @@ function initShopRadios(){
    src.connect(bp);bp.connect(g);g.connect(radioCtx.destination)
    return g
   }
-  radioSong=new Audio('audio/sandakphu_theme.mp3');radioSong.loop=true;radioSong.crossOrigin='anonymous'
-  radioSongGain=makeBus(radioSong,1150,1.6)
+  radioSong=null;radioSongGain=null
   radioNepal=new Audio('https://stream1.radionepal.gov.np/live/');radioNepal.crossOrigin='anonymous'
   radioNepal.addEventListener('error',()=>{if(radioNepal.src.includes('radionepal')){radioNepal.src='https://radio-broadcast.ekantipur.com/stream';radioNepal.play().catch(()=>{})}})
   radioNepalGain=makeBus(radioNepal,1280,1.5)
