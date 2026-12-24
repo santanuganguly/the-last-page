@@ -53,7 +53,13 @@ function groundTexture(name){
 }
 function resize(){
  flakes.width=innerWidth;flakes.height=innerHeight
- if(ren){const q=renderQuality();ren.setPixelRatio(resolutionScale*min(devicePixelRatio,[.52,.82,1.15][q],(software?[500,mode==="menu"||at===9?900:680,1200]:[850,1500,2300])[q]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
+ if(ren){
+  const q=renderQuality(),mobile=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
+  const targetPixels=mobile?[180000,420000,850000][q]:[450000,950000,2100000][q]
+  const maxEdge=software?[500,680,1200][q]:mobile?[780,1150,1600][q]:[950,1600,2300][q]
+  ren.setPixelRatio(resolutionScale*min(devicePixelRatio,[.58,.86,1.2][q],maxEdge/max(innerWidth,innerHeight),Math.sqrt(targetPixels/max(1,innerWidth*innerHeight))))
+  ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()
+ }
  if(fallback){world.width=innerWidth;world.height=innerHeight}
 }
 onresize=resize;resize()
@@ -225,13 +231,30 @@ function buildTrail(theme,length){
  for(const o of objects)obstacles.add(o,o.x,-o.d)
  initScene();resize()
 }
-let touch
-$('stick').onpointerdown=e=>{touch=e.pointerId;$('stick').setPointerCapture(touch);moveStick(e)}
+let touch=null,touchRun=false
+const touchUI=()=>matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
+function resetTouchControls(){
+ touch=null;drag=null;joy=[0,0];touchRun=false
+ $('stick').firstChild.style.transform=''
+ $('runKey').setAttribute('aria-pressed','false')
+}
+$('runKey').onclick=()=>{touchRun=!touchRun;$('runKey').setAttribute('aria-pressed',String(touchRun))}
+$('centerKey').onclick=centerLook
+$('stick').onpointerdown=e=>{
+ if(touch!==null||!canLook())return
+ e.preventDefault();touch=e.pointerId;$('stick').setPointerCapture(touch);moveStick(e)
+}
 function moveStick(e){
  let b=$('stick').getBoundingClientRect(),x=(e.clientX-b.left)*2/b.width-1,y=(e.clientY-b.top)*2/b.height-1,k=max(hypot(x,y),1)
  joy=[x/k,-y/k];$('stick').firstChild.style.transform='translate('+joy[0]*31+'px,'+(-joy[1]*31)+'px)'
 }
-$('stick').onlostpointercapture=()=>{touch=null;joy=[0,0];$('stick').firstChild.style.transform=''}
+function releaseStick(e){
+ if(e.pointerId!==touch)return
+ touch=null;joy=[0,0];$('stick').firstChild.style.transform=''
+}
+$('stick').onlostpointercapture=releaseStick
+$('stick').onpointerup=releaseStick
+$('stick').onpointercancel=releaseStick
 // Mouse position controls the orbit. Touch uses a second finger beside the joystick.
 let aimX=0,aimY=0
 function centerLook(){
@@ -244,12 +267,15 @@ function canLook(){
 function smoothLook(dt){
  if(!canLook())return
  const blend=1-Math.exp(-15*dt)
- yaw+=(aimX-yaw)*blend
+ yaw+=Math.atan2(sin(aimX-yaw),cos(aimX-yaw))*blend
+ yaw=Math.atan2(sin(yaw),cos(yaw))
  pitch+=(aimY-pitch)*blend
 }
 addEventListener('pointerdown',e=>{
- if(e.pointerType!=='mouse'&&canLook()&&e.pointerId!==touch&&!e.target.closest('button,#stick,#overlay'))
+ if(e.pointerType!=='mouse'&&canLook()&&e.pointerId!==touch&&!drag&&!e.target.closest('button,#stick,#overlay')){
   drag=[e.pointerId,e.clientX,e.clientY]
+  if(e.target===$('lookPad')){e.preventDefault();$('lookPad').setPointerCapture(e.pointerId)}
+ }
 })
 addEventListener('pointermove',e=>{
  if(!canLook())return
@@ -259,9 +285,17 @@ addEventListener('pointermove',e=>{
   const mx=e.clientX*2/innerWidth-1;aimX=mode==='walk'?clamp(mx*(.92+mx*mx*2.65),-pi,pi):mx*1.06
   aimY=(1-2*e.clientY/innerHeight)*(mode==='walk'?.92:.55)
  }else if(drag&&drag[0]===e.pointerId){
-  aimX=clamp(aimX+(e.clientX-drag[1])*.006,-pi,pi)
-  aimY=clamp(aimY-(e.clientY-drag[2])*.004,-.95,.95)
+  const factor=clamp(360/Math.min(innerWidth,innerHeight),.65,1.2)
+  const turn=aimX+(e.clientX-drag[1])*.007*factor
+  aimX=mode==='walk'?Math.atan2(sin(turn),cos(turn)):clamp(turn,-1.06,1.06)
+  aimY=clamp(aimY-(e.clientY-drag[2])*.005*factor,-1.0,1.0)
   drag=[e.pointerId,e.clientX,e.clientY]
  }
 })
-onpointerup=onpointercancel=e=>{if(drag&&drag[0]===e.pointerId)drag=null}
+onpointerup=onpointercancel=e=>{
+ if(drag&&drag[0]===e.pointerId)drag=null
+ if(e.pointerId===touch)releaseStick(e)
+}
+$('lookPad').onlostpointercapture=e=>{if(drag&&drag[0]===e.pointerId)drag=null}
+addEventListener('orientationchange',resetTouchControls)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetTouchControls()})

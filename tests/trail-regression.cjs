@@ -50,11 +50,25 @@ async function main(){
   save.quality=1;applyQuality();assert.equal(renderQuality(),1);assert.equal(budget().shadow,768)
  `,c)
  const src=fs.readFileSync('ridgewalk.js','utf8')
- vm.runInContext(src.slice(src.indexOf('function mountainDog('),src.indexOf('// Read the central directory')),c)
+ vm.runInContext(src.slice(src.indexOf('function safeDogDrawable('),src.indexOf('// Read the central directory')),c)
  vm.runInContext('mountainDog(expedition,{})',c)
  await c.Stream.pending
  vm.runInContext(`
   assert(expedition.dog.crown && expedition.dog.nose)
+  assert(expedition.dog.safeBody.pairs.length>0)
+  for(const pair of expedition.dog.safeBody.pairs){
+   assert(pair.src.visible===false)
+   assert(pair.proxy.visible===true)
+   assert(!pair.proxy.isSkinnedMesh)
+   assert(pair.pos.array.every(Number.isFinite))
+   assert(pair.pos.array.every(n=>Math.abs(n)<1.8))
+   const mat=new T.Matrix4().copy(expedition.dog.base.matrixWorld).invert().multiply(pair.src.matrixWorld)
+   for(let i=0;i<pair.pos.count;i+=Math.max(1,Math.floor(pair.pos.count/21))){
+    const expected=pair.src.getVertexPosition(i,new V()).applyMatrix4(mat)
+    const actual=new V().fromBufferAttribute(pair.pos,i)
+    assert(expected.distanceTo(actual)<.005)
+   }
+  }
   for(let i=0;i<100;i++){
    if(i===45)expedition.reverse=true
    clock+=.05;dist+=expedition.reverse?-.12:.12
@@ -73,6 +87,11 @@ async function main(){
   }
   expedition.pet={id:0};party[0].position.set(x,height(x,dist),-dist-1)
   for(let i=0;i<40;i++)expedition.dog.update(.05)
+  for(const pair of expedition.dog.safeBody.pairs){
+   assert(!pair.src.visible)
+   assert(pair.proxy.visible)
+   assert(pair.pos.array.every(n=>Number.isFinite(n)&&Math.abs(n)<1.8))
+  }
   assert(expedition.dog.base.position.toArray().every(Number.isFinite))
  `,c)
  console.log('Adaptive quality, coincident collision, Chai rig, walking/turning clearance, terrain grounding and pet movement passed.')

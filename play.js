@@ -346,7 +346,7 @@ function show(m){
  for(let p of party)for(let n of ['SecondPack','Muffler'])p.getObjectByName(n)?.removeFromParent()
  $('film').classList.remove('rain')
 
- centerLook();mode=m;document.body.dataset.mode=m;keys={};drag=null;joy=[0,0];weather=0;timer=0;onTimer=null;beatQuiet=false;visual=''
+ centerLook();resetTouchControls();mode=m;document.body.dataset.mode=m;keys={};weather=0;timer=0;onTimer=null;beatQuiet=false;visual=''
  if(wantThemeMusic())playThemeMusic();else stopThemeMusic()
  for(let [id,what] of Object.entries({poster:'menu',menu:'menu',tools:'menu',location:'menu',walk:'walk',dialog:'film',sceneLabel:'film'}))$(id).hidden=m!==what
  for(let id of ['world','vista','film','panel','use','notice'])$(id).hidden=true
@@ -437,6 +437,7 @@ function settings(){
 }
 function pause(){
  if(mode==='menu')return
+ resetTouchControls()
  stopThemeMusic()
  openBox('Paused');btn('box','Resume',()=>{closeBox();if(wantThemeMusic())playThemeMusic()});if(!previewing)btn('box','Restart scene',()=>{game=structuredClone(save.progress.game);go(pc)})
  btn('box','Settings',settings);btn('box','Main menu',home)
@@ -703,7 +704,7 @@ function update(dt){
  if(at===14)dawnLevel.value=.035;else if(e.task==="tonglu")dawnLevel.value=.76
  if(climb)dawnLevel.value=.20+.25*dist/e.length
  let lr=joy[0]+Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),forward=joy[1]+Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown)),moving=hypot(lr,forward)>.12
- let sprint=(keys.shift||hypot(...joy)>.84)&&game.stamina>8,speed=(sprint?3.24:1.72)*(climb?.73:1)*(game.stamina<=4?.54:1)*(game.warm<25?.8:1)
+ let sprint=(keys.shift||(touchRun&&forward>.15))&&game.stamina>8,speed=(sprint?3.24:1.72)*(climb?.73:1)*(game.stamina<=4?.54:1)*(game.warm<25?.8:1)
  if(moving&&expedition.breakTime?.auto){finishBreak(expedition,expedition.breakTime);expedition.breakTime=null}
  if(onTimer||expedition.breakTime||expedition.build||expedition.storm?.locked)moving=false
  if(moving){
@@ -750,7 +751,7 @@ function update(dt){
  const climbAngle=Math.atan2(elevation(dist+4,true)-elevation(dist,true),4)
  const p=movePhase, sway=.034*sin(p)*strideLevel
  const eyeY=elevation(dist,true)+1.605+.026*sin(p*2)*strideLevel+.004*sin(clock*2.7)
- const walkFov=innerWidth<innerHeight?83:68;if(cam.fov!==walkFov){cam.fov=walkFov;cam.updateProjectionMatrix()}
+ const walkFov=innerWidth<innerHeight?78:68;if(cam.fov!==walkFov){cam.fov=walkFov;cam.updateProjectionMatrix()}
  cam.position.set(x+sway,eyeY,-dist)
  cam.rotation.set(clamp(-.14+climbAngle*.62*(expedition.reverse?-1:1)+pitch,-1.32,1.17),-turn-yaw+(expedition.reverse?pi:0),.0045*strideLevel*sin(p),'YXZ')
  swingPole(p,strideLevel)
@@ -915,7 +916,7 @@ onkeydown=e=>{
  keys[k]=true
 }
 onkeyup=e=>{const k=e.key.toLowerCase();keys[k]=false;if([' ','e','enter'].includes(k))releaseWrap()}
-onblur=()=>{keys={};joy=[0,0];drag=null;if(!Stream.busy&&mode==='walk'&&!paused)pause()}
+onblur=()=>{keys={};resetTouchControls();if(!Stream.busy&&mode==='walk'&&!paused)pause()}
 let renderTime=-1
 function tick(ms){
  let delta=max(0,(ms-lastTime)/1000),dt=min(delta,.24);lastTime=ms

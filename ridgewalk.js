@@ -28,11 +28,83 @@ function independentWalk(e,id,i,dt){
  actor.position.set(course(d)+h.side,elevation(d,true),-d)
  actor.rotation.y=v.walkers[id]?.angle??angle
  companionBreak(v,h,id,i,dt,fixed)
- trekPose(id,d,actor.position.x,angle,dt,h)
+ const distance=abs(d-dist)
+ if(distance>budget().radius&&!h.action){actor.visible=false;groundDiscs[id].visible=false;return}
+ h.poseAge=(h.poseAge||0)+dt
+ if(distance>8&&!h.action&&h.poseAge<1/budget().hz)return
+ trekPose(id,d,actor.position.x,angle,h.poseAge,h);h.poseAge=0
 }
 async function loadChai(){
  const [dogTextures]=await Promise.all([gpuTextures(),MeshoptDecoder.ready])
  return new TrailLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(dogTextures).loadAsync('traildog.glb?v=meshopt1')
+}
+// Mobile GPUs can misrender the quantized skinned dog at a huge scale.
+// Render the same decoded body in metre-space from the CPU skin, never the
+// original GPU-skinned drawable. Bones remain animated for pet/feed targets.
+function safeDogDrawable(base,dog){
+ const pairs=[],matrix=new T.Matrix4(),inv=new T.Matrix4(),prefix=new T.Matrix4()
+ dog.traverse(src=>{
+  if(!src.isSkinnedMesh)return
+  const geometry=src.geometry.clone()
+  geometry.deleteAttribute('skinIndex');geometry.deleteAttribute('skinWeight')
+  geometry.morphAttributes={}
+  const pos=new T.BufferAttribute(new Float32Array(src.geometry.attributes.position.count*3),3)
+  pos.setUsage(T.DynamicDrawUsage);geometry.setAttribute('position',pos)
+  geometry.deleteAttribute('normal')
+  const proxy=new T.Mesh(geometry,src.material)
+  proxy.name='Chai visible body';proxy.castShadow=true;proxy.receiveShadow=true
+  proxy.visible=false;src.visible=false;src.castShadow=false
+  proxy.userData.chapterTexture=true
+  geometry.boundingSphere=new T.Sphere(new V(0,.35,0),1.3)
+  const raw=src.geometry.attributes.position,idx=src.geometry.attributes.skinIndex,wt=src.geometry.attributes.skinWeight
+  const points=new Float32Array(pos.array.length),indices=new Uint16Array(raw.count*4),weights=new Float32Array(raw.count*4),used=new Set()
+  for(let i=0,j=0,k=0;i<raw.count;i++,j+=3,k+=4){
+   points[j]=raw.getX(i);points[j+1]=raw.getY(i);points[j+2]=raw.getZ(i)
+   indices.set([idx.getX(i),idx.getY(i),idx.getZ(i),idx.getW(i)],k)
+   weights.set([wt.getX(i),wt.getY(i),wt.getZ(i),wt.getW(i)],k)
+   for(let q=k;q<k+4;q++)if(weights[q])used.add(indices[q])
+  }
+  const boneMatrices=Array.from({length:src.skeleton.bones.length},()=>new T.Matrix4())
+  pairs.push({src,proxy,pos,points,indices,weights,used,boneMatrices,staging:new Float32Array(pos.array.length)})
+ })
+ for(const {proxy} of pairs)base.add(proxy)
+ let age=Infinity
+ function refresh(dt,force=false){
+  age+=dt
+  const hz=typeof renderQuality==='function'?[8,12,18][renderQuality()]:12
+  if(!force&&age<1/hz)return
+  age=0
+  base.updateMatrixWorld(true)
+  inv.copy(base.matrixWorld).invert()
+  for(const {src,proxy,pos,points,indices,weights,used,boneMatrices,staging} of pairs){
+   // Precompute each skin joint matrix once per pose rather than four full
+   // matrix multiplications per vertex. Same skin math as getVertexPosition.
+   prefix.multiplyMatrices(inv,src.matrixWorld).multiply(src.bindMatrixInverse)
+   for(const i of used){
+    matrix.multiplyMatrices(src.skeleton.bones[i].matrixWorld,src.skeleton.boneInverses[i]).multiply(src.bindMatrix)
+    boneMatrices[i].multiplyMatrices(prefix,matrix)
+   }
+   let valid=true
+   for(let i=0,j=0,k=0;i<pos.count;i++,j+=3,k+=4){
+    const x=points[j],y=points[j+1],z=points[j+2]
+    let X=0,Y=0,Z=0
+    for(let q=k;q<k+4;q++){
+     const w=weights[q];if(!w)continue
+     const m=boneMatrices[indices[q]].elements
+     X+=w*(m[0]*x+m[4]*y+m[8]*z+m[12])
+     Y+=w*(m[1]*x+m[5]*y+m[9]*z+m[13])
+     Z+=w*(m[2]*x+m[6]*y+m[10]*z+m[14])
+    }
+    if(!Number.isFinite(X+Y+Z)||Math.max(Math.abs(X),Math.abs(Y),Math.abs(Z))>1.8){valid=false;break}
+    staging[j]=X;staging[j+1]=Y;staging[j+2]=Z
+   }
+   if(!valid)continue // Never upload a stretched/invalid limb. Keep last good pose.
+   pos.array.set(staging);pos.needsUpdate=true;proxy.geometry.computeVertexNormals()
+   proxy.visible=true
+  }
+ }
+ refresh(0,true)
+ return {refresh,pairs}
 }
 function mountainDog(v,e){
 
@@ -44,9 +116,11 @@ function mountainDog(v,e){
   const mixer=new T.AnimationMixer(dog)
   const action=k=>mixer.clipAction(g.animations.find(a=>a.name.includes(k)))
   const idle=action('standing'),shake=action('shake'),sit=action('sitting')
-  idle.play();mixer.update(.01)
+  idle.play();mixer.update(.01);dog.updateMatrixWorld(true)
   let box=new T.Box3().setFromObject(dog,true)
-  const scale=.68/(box.max.y-box.min.y)
+  const size=box.max.y-box.min.y
+  if(!Number.isFinite(size)||size<10||size>150)throw Error('Unexpected Chai rig size')
+  const scale=.68/size
   const pivot=joint(base,'Dog pivot')
   pivot.scale.setScalar(scale)
   pivot.add(dog)
@@ -54,13 +128,14 @@ function mountainDog(v,e){
   dog.position.sub(new V(c.x,box.min.y,c.z))
   base.rotation.y=.37
   dog.traverse(o=>{if(o.isMesh){o.userData.chapterTexture=true;o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;o.material.color.multiply(new T.Color(0xe0c5ab));o.material.roughness=.86;if(o.material.map){o.material.emissiveMap=o.material.map;o.material.emissive.setScalar(.035)}}})
+  const safeBody=safeDogDrawable(base,dog)
   contact(base,0,0,.67,1.05)
   const bones=[]
   dog.traverse(o=>{if(/(hip|shoulder|tail_1|knee)_jnt/.test(o.name))bones.push(o)})
   let phase=0,rest=0,active=idle,side=1
   let crown,nose;dog.traverse(o=>{if(o.name.includes("nose_jnt"))nose=o;if(o.name.includes("head_jnt"))crown=o})
   const axis=new V(),inverse=new T.Quaternion(),target=new V(),player=new V()
- v.dog={base,dog,crown,nose,mixer,update(dt){
+ v.dog={base,dog,crown,nose,mixer,safeBody,update(dt){
    const pet=v.pet,owner=pet&&party[pet.id],pos=base.position
    // Keep Chai fully ahead of the first-person camera; avoid crossing its near plane.
    const ahead=dist+(v.reverse?-2.35:2.35),offset=x-course(dist)
@@ -94,6 +169,7 @@ function mountainDog(v,e){
     axis.set(1,0,0).applyQuaternion(base.quaternion).applyQuaternion(o.parent.getWorldQuaternion(inverse).invert())
     o.rotateOnWorldAxis(axis,f*(o.name.includes('knee')?.24*max(0,step):.32*step))
    }
+   safeBody.refresh(dt)
   }}
  }), 'Chai')
 }
@@ -305,7 +381,6 @@ $('breakToggle').onclick=()=>{
  $('breakList').hidden=false;$('breakToggle').setAttribute('aria-expanded','true')
 }
 for(const [key,name] of Object.entries(trailKeys)){
- if(key!=='h'&&key!=='m')continue
  const b=document.createElement('button')
  b.innerHTML=key.toUpperCase()+'<small>'+name+'</small>'
  b.title=({p:'Pet Chai',g:'Pick a flower',h:'Drink water',t:'Check watch',m:'Check phone',c:'Feed Chai a dog biscuit',y:'Wave hello'})[key]

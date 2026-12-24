@@ -42,3 +42,11 @@ Low / Medium / High are now explicit graphics choices and act as a maximum quali
 Chai follows an offset ahead of the camera, stays outside its near-field clearance except during deliberate pet interactions, and samples surface height at the dog's actual position. The leg swing is gentler and the emissive component is reduced. Stationary donkey, village hosts and stalls have planar collision bounds. The menu stays available when WebGL initialization is unavailable; the trail still needs WebGL 2. Restart removes only the game's save key.
 
 Run `node tests/geometry.cjs` and `node tests/trail-regression.cjs` for terrain topology, adaptive quality, collision and compressed dog rig/locomotion tests. The latter decodes actual geometry and poses but omits textures and rasterization. The live cloud browser returned a WebGL 2 compatibility error; local Chromium was absent. Real-device rendering, frame rate, and the reported white-leg artifact still require visual validation on a WebGL-capable device.
+
+## Mobile-first correction for oversized Chai limbs
+
+The original quantized GPU-skinned Chai drawable is hidden. A normal metre-scale mesh renders the same decoded dog using precomputed per-joint CPU transforms at 8/12/18 Hz for Low/Medium/High. This keeps the animated skeleton and pet targets, compressed texture assets and all existing clips, while preventing corrupted/out-of-bounds vertices from appearing. Geometry poses are checked before display and the last valid pose is retained.
+
+Touch layout is safe-area aware in portrait and landscape. Independent pointer capture permits movement with the left joystick and simultaneous swipe-to-look, with a separate Run toggle and recenter button, plus cancellation/orientation reset. The scene's aspect ratio is preserved and mobile rendering is capped by total pixel count as well as maximum long edge. Distant trekkers update at budgeted frame rates. The scene selector, story, voice and saved progress remain intact.
+
+`node tests/mobile-controls.cjs` exercises both 390×844 and 844×390 touch coordinate systems. `node tests/trail-regression.cjs` checks real decoded model poses, the hidden source mesh, bounded proxy output, and numerical agreement against Three.js skinning. A real device is still needed for visual and FPS confirmation.
