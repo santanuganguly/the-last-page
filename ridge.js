@@ -1,6 +1,6 @@
 // Singalila scenery. Build each stand of trees in a single indexed buffer.
 let lamp, lampOn, smoke, windows, flagCloth=[], shadowAtlas, pineNeedles, frost, lastStorm
-const plank=texture('weathered_planks.jpg'),earth=texture('forest_ground_04.jpg')
+let plank,earth
 function paint(width,height,fn){
  let el=document.createElement('canvas');el.width=width;el.height=height
  fn(el.getContext('2d'))
@@ -181,8 +181,7 @@ let room,eye,flame,stars,lastRoomFrame=-1000,pointerX=0,pointerY=0
 addEventListener('pointermove',e=>{
  pointerX=e.clientX/innerWidth-.5;pointerY=e.clientY/innerHeight-.5
 })
-const peaks=texture('range.png'),memory=texture('range.png')
-memory.repeat.set(.72,1);memory.offset.set(.14,0)
+let peaks,memory
 function buildRoom(){
  room=new T.Scene();room.background=new T.Color(0x426d97);eye=new T.PerspectiveCamera(52,innerWidth/innerHeight,.02,70)
  const make=(geo,mat,x,y,z)=>{
@@ -320,6 +319,12 @@ function buildRoom(){
  }
 }
 function lodgeFrame(ms){
+ if(mode==='menu'&&!roomReady)return
+ if(!peaks){
+  plank??=texture('weathered_planks.jpg')
+  peaks=texture('range.png');memory=peaks.clone()
+  memory.repeat.set(.72,1);memory.offset.set(.14,0)
+ }
  if(!peaks.image||!plank.image||!memory.image||!rendererReady()){
   if(mode==='menu'||at===9)world.hidden=true
   

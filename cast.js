@@ -99,7 +99,7 @@ function makeMorphDriver(meshes){
  }
 }
 
-function human(id,role=names[id]){
+function human(id,role=names[id],lazy=false){
  const look=portraits[role]||portraits[names[id]]||portraits.Arjun
  const root=new T.Group()
  root.name=role
@@ -241,12 +241,16 @@ function human(id,role=names[id]){
   activeAction=next;activeName=name
  }
 
+ let mounted=false
+ function mount(){
+ if(mounted)return
+ mounted=true
  const useExports=new URLSearchParams(location.search).get("posed")==="1"
  const original=useExports?Promise.resolve(null):Promise.all([
   M3D.load(look.file,{character:true,castShadow:true,receiveShadow:true}),
   M3D.loadAnims(look.gender)
  ])
- original.then(result=>{
+ return trackAsset(original.then(result=>{
   if(!result)return mountExport()
   const [asset,clips]=result
   if(!asset.scene.getObjectByProperty('isSkinnedMesh',true)||!clips.walk||!clips.idle)throw Error("Missing locomotion clips")
@@ -320,7 +324,15 @@ function human(id,role=names[id]){
   }
   mixer.update(0.016)
   syncAttachedNodes()
- }).catch(err=>{if(!useExports)return mountExport();throw err}).catch(err=>console.error('Avatar error',role,err))
+ }).catch(err=>{if(!useExports)return mountExport();throw err}),role)
+ }
+ if(lazy){
+  let visible=false
+  Object.defineProperty(root,'visible',{get:()=>visible,set:value=>{
+   visible=value
+   if(value)mount()
+  }})
+ }else mount()
  async function mountExport(){
   const file={"Arjun": "models/posed/01_arjun_holding_pole.glb", "Meera": "models/posed/02_meera_holding_pole.glb", "Kabir": "models/posed/03_kabir_holding_pole.glb", "Nisha": "models/posed/04_nisha_holding_pole.glb", "Pemba": "models/posed/05_pemba_holding_pole_and_lantern.glb", "Dawa": "models/posed/06_dawa_holding_pole.glb", "Tara": "models/posed/07_tara_holding_pole.glb", "Dev": "models/posed/08_dev_holding_pole.glb", "Mira": "models/posed/09_mira_holding_pole.glb", "Tea seller": "models/posed/10_tea_seller_holding_kettle.glb", "Shopkeeper": "models/posed/11_shopkeeper_holding_broom.glb"}[role]
   if(!file)throw Error('Unknown role '+role)
@@ -389,8 +401,9 @@ function human(id,role=names[id]){
    bones['Bip01 Head'].getWorldPosition(wp).applyMatrix4(mRootInv)
    root.userData.headWorldY=wp.y
   }
-  // Refresh world matrices immediately so props read current-frame palm coordinates
-  root.updateMatrixWorld(true)
+  // Only the grip proxies changed after the skeleton pass.
+  wristL.updateWorldMatrix(false,true)
+  wristR.updateWorldMatrix(false,true)
  }
 
  function stepAnimation(forceDt){
@@ -398,10 +411,10 @@ function human(id,role=names[id]){
   const nowMs=typeof performance!=='undefined'?performance.now():0
   // Guarantee mixer.update() runs AT MOST ONCE per rendered frame!
   if(lastUpdateMs>=0&&nowMs-lastUpdateMs<6){
-   syncAttachedNodes()
    return
   }
-  const dt=forceDt!=null?clamp(forceDt,0,.06):lastUpdateMs<0?.016:clamp((nowMs-lastUpdateMs)/1000,0,.06)
+  const maxStep=typeof budget==='function'?Math.max(.06,1/budget().hz):.06
+  const dt=forceDt!=null?clamp(forceDt,0,maxStep):lastUpdateMs<0?.016:clamp((nowMs-lastUpdateMs)/1000,0,maxStep)
   lastUpdateMs=nowMs
 
   // Smooth walk hysteresis prevents choppy crossfade thrashing
@@ -445,6 +458,9 @@ function human(id,role=names[id]){
    activeAction.time=(cycle-Math.floor(cycle))*activeAction.getClip().duration
   }
   mixer.update(dt)
+  // Pitch in the actor's facing direction, even when turning back down the trail.
+  root.updateWorldMatrix(true,false)
+  axRight.set(1,0,0).transformDirection(root.matrixWorld)
 
   // Additive gentle head look/nod in world coordinates (safe for 3ds Max Biped axes!)
   const hb=bones['Bip01 Head']
@@ -533,9 +549,12 @@ function human(id,role=names[id]){
        sp.quaternion.copy(qInv.multiply(qWorld.multiply(qTmp)))
        sp.updateMatrixWorld(true)
       }
-      const pickGoal=new V(-0.14,1.22*(1-dip)+0.42*dip,0.34*(1-dip)+0.52*dip)
+      const stem=gripState.breakTarget
+        ? root.worldToLocal(gripState.breakTarget.clone())
+        : new V(-.23,.12,.52)
+      const pickGoal=new V(-.14,1.22,.34).lerp(stem,dip)
       solveArmIK('R',pickGoal,new V(-0.72,-0.35,-0.50),bf)
-      curlFingers('R',(bu>0.40?0.88:0.32)*bf)
+      curlFingers('R',(.32+.56*smooth(.36,.435,bu))*bf)
      }
     }else if(gripState.kettle){
      const pour=gripState.pour||0
@@ -545,7 +564,7 @@ function human(id,role=names[id]){
      if(hk&&f2k&&hk.parent){
       hk.updateMatrixWorld(true);f2k.updateMatrixWorld(true)
       vCur.set(1,0,0).transformDirection(f2k.matrixWorld).normalize()
-      vReq.set(0,-1,0).transformDirection(root.matrixWorld).normalize()
+      vReq.set(0,-Math.cos(pour*.44),Math.sin(pour*.44)).transformDirection(root.matrixWorld)
       qWorld.setFromUnitVectors(vCur,vReq)
       hk.getWorldQuaternion(qTmp)
       hk.parent.getWorldQuaternion(qParInv).invert()
@@ -641,6 +660,7 @@ function human(id,role=names[id]){
 
  root.userData={
   role,
+  mount,
   gender:look.gender,
   setAction(name){
    if(name!=='wave'&&requestedAction==='wave')waveAge=0

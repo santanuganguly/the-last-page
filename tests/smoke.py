@@ -1,0 +1,52 @@
+"""Run against a local HTTP server. Use real asset decoders but skip rasterization for route checks."""
+from playwright.sync_api import sync_playwright
+import os
+url=os.getenv('GAME_URL','http://localhost:4111/')
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.getenv('CHROME','/usr/bin/chromium'),args=['--enable-unsafe-swiftshader'])
+ p=b.new_page(viewport={'width':480,'height':300})
+ errors=[]
+ p.on('pageerror',lambda e:errors.append(e.stack))
+ p.add_init_script("localStorage.setItem('lastPageV12',JSON.stringify({sound:false,quality:1}))")
+ p.goto(url)
+ p.wait_for_function("typeof ren!=='undefined'&&!!ren")
+ assert not p.evaluate("performance.getEntriesByType('resource').some(e=>/glb|voices|alpine|animals/.test(e.name))")
+ p.evaluate("ren.render=()=>{ren.info.render.frame++}")
+ p.evaluate("$('actions').firstChild.click()")
+ assert p.evaluate("mode==='film'&&pc===0")
+ p.evaluate('home()')
+ for i in range(13):
+  p.evaluate("""i=>{
+   home()
+   $('actions').children[2].click()
+   const button=$('box').querySelectorAll('button')[i]
+   console.log(button.textContent)
+   button.click()
+  }""",i)
+  p.wait_for_function("!Stream.busy || !document.getElementById('retryLoad').hidden",timeout=35000)
+  print(i,p.evaluate("[eventNow.task,visual,Stream.busy,$('loaderPct').textContent]"),errors,flush=True)
+  assert not errors and not p.evaluate('Stream.busy')
+  if i==1:
+   assert p.evaluate("!!expedition.dog?.crown && !!expedition.dog.nose")
+   for q in [0,2,1]:
+    p.evaluate('q=>{save.quality=q;applyQuality()}',q)
+    assert p.evaluate('ren.shadowMap.enabled')==bool(q)
+   for k in 'pghctmy':
+    assert p.evaluate("""k=>{
+      startBreak(k)
+      if(!expedition.breakTime)return false
+      for(let i=0;i<120&&expedition.breakTime;i++) update(.05)
+      return !expedition.breakTime && party[0].position.toArray().every(Number.isFinite)
+    }""",k),k
+ assert not errors
+ p.route('**/traildog.glb*',lambda r:r.abort())
+ p.evaluate('home();enterTrailPreview()')
+ p.wait_for_function("!document.getElementById('retryLoad').hidden")
+ assert p.evaluate("$('loaderPct').textContent.includes('Chai')")
+ p.unroute('**/traildog.glb*')
+ p.click('#retryLoad')
+ p.wait_for_selector('#actions button')
+ p.add_init_script("HTMLCanvasElement.prototype.getContext=new Proxy(HTMLCanvasElement.prototype.getContext,{apply:(fn,obj,args)=>args[0]==='webgl2'?null:fn.apply(obj,args)})")
+ p.reload()
+ p.wait_for_function("document.getElementById('loaderPct').textContent.includes('WebGL 2')")
+ print('Retry and compatibility OK')

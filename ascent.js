@@ -1,9 +1,10 @@
 // Polar terrain tiles. Positions are fixed in the world so that foothills pass
 // in front of the distant summits when looking around or moving up the trail.
-const hillTextures=alpineData.map(row=>{
- const t=load.load(row[5]);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping
+let hillTextures
+function loadHills(){return alpineData.map(row=>{
+ let t;Stream.track(new Promise((ok,no)=>{t=load.load(row[5],ok,undefined,no)}),'mountain texture');t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping
  t.anisotropy=4;return t
-})
+})}
 let dawnLevel={value:1},alpineSun
 function buildSky(){
  cam.far=1320;cam.updateProjectionMatrix()
@@ -44,6 +45,14 @@ function buildSky(){
  sky.renderOrder=-50;sky.frustumCulled=false
  sky.onBeforeRender=()=>sky.position.copy(cam.position)
  scene.add(sky)
+ const owner=scene
+ Stream.track(Stream.script('alpine.js').then(()=>{
+  if(scene!==owner)return
+  hillTextures??=loadHills()
+  buildPeaks(dark)
+ }),'mountains')
+}
+function buildPeaks(dark){
  alpineData.forEach(([width,rows,r0,r1,bytes],tier)=>{
   const raw=atob(bytes),sample=new Int16Array(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer)
   // Real-time lit StandardMaterial so Himalayan peaks receive directional sun/dawn/storm lighting
@@ -56,7 +65,7 @@ function buildSky(){
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.28,.36),storm*.92);
    `)
   }
-  const jump=software?2:1
+  const jump=save.quality===0?4:software||save.quality===1&&tier===0?2:1
   for(let sector=0;sector<16;sector++){
    const a=sector*width/16,b=a+width/16,cols=(b-a)/jump
    let g=new T.PlaneGeometry(1,1,cols,rows/jump),p=g.attributes.position,uv=g.attributes.uv

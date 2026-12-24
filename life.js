@@ -4,7 +4,7 @@ const skins={}
 function animalModel(parent,name){
  const [src,meshes]=faunaMeshes[name]
  if(!skins[name]){
-  const tex=load.load(src);tex.flipY=false;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;skins[name]=tex
+  let tex;Stream.track(new Promise((ok,no)=>{tex=load.load(src,ok,undefined,no)}),name);tex.flipY=false;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;skins[name]=tex
  }
  const decode=(s,Type)=>new Type(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer)
  const root=joint(parent,name)
@@ -250,10 +250,13 @@ function trailLife(e){
  }
  if(e.task==='panda'||e.task==='wood'){
   const root=trailGroup('Red panda',10,-1.5)
-  const animal=animalModel(root,'panda')
-  animal.rotation.y=1.11;animal.position.y=1.61
+  Stream.track(Stream.script('animals.js').then(()=>{
+   if(v!==expedition)return
+   const panda=animalModel(root,'panda')
+   panda.rotation.y=1.11;panda.position.y=1.61
+   v.animals.push(panda)
+  }),'red panda')
   cord(root,0x493122,[[-1,0,0],[-.76,1.49,0],[.02,1.57,0],[.79,1.53,-.15]],.084)
-  v.animals.push(animal)
  }
  if(e.task==='tonglu'||e.task==='jaubari'||e.task==='wheel'||e.task==='tea'){
   const d=e.task==='tea'?14:11

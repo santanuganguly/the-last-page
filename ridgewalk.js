@@ -24,17 +24,21 @@ function independentWalk(e,id,i,dt){
  }else h.side=-.86
  const d=h.d,angle=pi-Math.atan2(course(d+1)-course(d),1)
  const actor=party[id]
+ h.p=actor
  actor.position.set(course(d)+h.side,elevation(d,true),-d)
  actor.rotation.y=v.walkers[id]?.angle??angle
  companionBreak(v,h,id,i,dt,fixed)
  trekPose(id,d,actor.position.x,angle,dt,h)
 }
-const dogURL='traildog.glb'
+async function loadChai(){
+ const [dogTextures]=await Promise.all([gpuTextures(),MeshoptDecoder.ready])
+ return new TrailLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(dogTextures).loadAsync('traildog.glb?v=meshopt1')
+}
 function mountainDog(v,e){
 
  const d=1.6
  const base=trailGroup('Chai',d,-1.08)
- new TrailLoader().load(dogURL,g=>{
+ Stream.track(loadChai().then(g=>{
   if(expedition!==v)return
   const dog=g.scene
   const mixer=new T.AnimationMixer(dog)
@@ -49,7 +53,7 @@ function mountainDog(v,e){
   const c=box.getCenter(new V())
   dog.position.sub(new V(c.x,box.min.y,c.z))
   base.rotation.y=.37
-  dog.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;o.material.color.multiply(new T.Color(0xe0c5ab));o.material.roughness=.86;if(o.material.map){o.material.emissiveMap=o.material.map;o.material.emissive.setScalar(.16)}}})
+  dog.traverse(o=>{if(o.isMesh){o.userData.chapterTexture=true;o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;o.material.color.multiply(new T.Color(0xe0c5ab));o.material.roughness=.86;if(o.material.map){o.material.emissiveMap=o.material.map;o.material.emissive.setScalar(.16)}}})
   contact(base,0,0,.67,1.05)
   const bones=[]
   dog.traverse(o=>{if(/(hip|shoulder|tail_1|knee)_jnt/.test(o.name))bones.push(o)})
@@ -85,7 +89,7 @@ function mountainDog(v,e){
     o.rotateOnWorldAxis(axis,f*(o.name.includes('knee')?.4*max(0,step):.54*step))
    }
   }}
- },undefined,err=>console.error('Dog loading failed',err))
+ }), 'Chai')
 }
 
 // Read the central directory only. Decode one JPEG/PNG/WebP at a time.
@@ -382,7 +386,7 @@ function gesture(v,a,dt){
   }
   p.userData.setGrip({breakMode:bMode,breakU:clamp(u,0,1),breakTarget:bTarget})
  }
- const sip=smooth(.27,.46,u)*(1-smooth(.64,.79,u))
+ const sip=smooth(.24,.44,u)*(1-smooth(.66,.82,u))
  if(a.feed){
   const biscuit=propFor(id,'c',p);biscuit.visible=u<.56
   if(u>=.56&&!a.fed){a.fed=true;if(id===0)message('Chai crunches the biscuit and wags his tail.');crunch()}
@@ -465,7 +469,7 @@ function greenTrail(){
 function loadStag(o){
  o.stag=true
  const v=expedition
- new TrailLoader().load('stag.glb',g=>{
+ Stream.track(new TrailLoader().loadAsync('stag.glb').then(g=>{
   if(v!==expedition)return
   const animal=g.scene,box=new T.Box3().setFromObject(animal),size=box.getSize(new V()),c=box.getCenter(new V())
   animal.position.sub(new V(c.x,box.min.y,c.z))
@@ -473,7 +477,7 @@ function loadStag(o){
   o.root.scale.setScalar(scale);o.root.add(animal);o.motion={value:0}
   animal.traverse(m=>{
    if(!m.isMesh)return
-   m.castShadow=true;m.receiveShadow=true
+   m.userData.chapterTexture=true;m.castShadow=true;m.receiveShadow=true
    const pos=m.geometry.attributes.position,normalised=[]
    for(let i=0;i<pos.count;i++){
     const pt=m.localToWorld(new V().fromBufferAttribute(pos,i))
@@ -498,7 +502,7 @@ function loadStag(o){
    }
   })
   contact(o.root,0,0,.65,1.2)
- },undefined,err=>console.error('Stag',err))
+ }), 'stag')
 }
 function stagFrame(o){
  const X=course(o.d)-1.73
@@ -547,13 +551,18 @@ function ridgeWeather(v,dt){
  const t=elapsed
  v.clouds.forEach(o=>{o.visible=false})
  v.birds.forEach((g,i)=>{
+  g.visible=i<[3,6,8][save.quality]
+  if(!g.visible)return
   const a=t*.213+i*.048-1.13,r=18+i*.82
   g.position.set(cam.position.x+r*sin(a),cam.position.y+3.65+1.2*sin(i*3+t*.68),cam.position.z-r*cos(a))
   g.rotation.set(.08+.12*sin(t*11+i),pi/2-a,.22*cos(t+i))
  })
  for(const o of v.people){
   const {p,side}=o
-  o.shadow.visible=p.visible=!(v.breakTime&&abs(o.d-dist)<3)
+  o.animationTime=(o.animationTime||0)+dt
+  const distance=abs(o.d-dist)
+  const skip=distance>9&&o.animationTime<1/budget().hz
+  o.shadow.visible=p.visible=distance<=budget().radius&&!(v.breakTime&&abs(o.d-dist)<3)
   const greet=abs(o.d-dist)<2.7&&!v.storm?.locked&&o.bye!==true
   if(abs(o.d-dist)>3.2)o.bye=false
   if((o.rest-=dt)<-7)o.rest=2.4+Math.random()*3
@@ -569,6 +578,8 @@ function ridgeWeather(v,dt){
   o.shadow.position.copy(p.position);o.shadow.position.y+=.023;o.shadow.rotation.x=-pi/2
   const direction=greet?Math.atan2(x-X,o.d-dist):Math.atan2(course(o.d-1)-course(o.d),1)
   p.rotation.y+=Math.atan2(sin(direction-p.rotation.y),cos(direction-p.rotation.y))*min(1,dt*5)
+  if(skip||!p.visible&&!o.action)continue
+  o.animationTime=0
   pole10(p,o.step,o.walk)
   p.rig.head.rotation.set(0,0,0)
   p.rig.head.rotation.y+=.23*sin(t*.88+side)

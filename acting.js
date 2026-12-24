@@ -130,7 +130,7 @@ function speakLine(text,after=null){
   }).catch(direct)
   const upcoming=story[pc+1]
   const next=typeof upcoming?.line==='string'&&voiceLines[upcoming.line]
-  if(next)speechBuffer(next[0]).catch(()=>{})
+  if(next&&upcoming.ch===eventNow.ch&&!navigator.connection?.saveData)speechBuffer(next[0]).catch(()=>{})
  }else direct()
  if(visual==='cast'&&ren)frameActors()
  const check=()=>{

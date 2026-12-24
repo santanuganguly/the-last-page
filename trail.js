@@ -32,13 +32,28 @@ function height(x,d,ground=false){
 }
 const load=new T.TextureLoader()
 function texture(f,normal=false){
- let t=load.load(f);if(!normal)t.colorSpace=T.SRGBColorSpace
+ let t;Stream.track(new Promise((ok,no)=>{t=load.load(f,ok,undefined,no)}),f);if(!normal)t.colorSpace=T.SRGBColorSpace
  t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t
 }
-const snowMap=texture('snow.jpg'),bump=texture('normal.jpg',true),rockMap=texture('rock.jpg')
+let snowMap,bump,rockMap,transcoder
+async function gpuTextures(){
+ await Stream.script('vendor/ktx.js')
+ return transcoder??=new TrailKTX().setTranscoderPath('vendor/basis/').setWorkerLimit(2).detectSupport(ren)
+}
+function groundTexture(name){
+ const target=new T.CompressedTexture()
+ Stream.track(gpuTextures().then(loader=>loader.loadAsync('textures/'+name+'.ktx2')).then(source=>{
+  target.copy(source)
+  target.colorSpace=T.SRGBColorSpace
+  target.wrapS=target.wrapT=T.RepeatWrapping
+  target.anisotropy=software?1:4
+  target.needsUpdate=true
+ }),name)
+ return target
+}
 function resize(){
  flakes.width=innerWidth;flakes.height=innerHeight
- if(ren){ren.setPixelRatio(min(devicePixelRatio,[.55,.90,1.25][save.quality],(software?[500,mode==="menu"||at===9?1110:800,1440]:[1000,1800,2650])[save.quality]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
+ if(ren){ren.setPixelRatio(resolutionScale*min(devicePixelRatio,[.55,.90,1.25][save.quality],(software?[500,mode==="menu"||at===9?1110:800,1440]:[1000,1800,2650])[save.quality]/innerWidth));ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()}
  if(fallback){world.width=innerWidth;world.height=innerHeight}
 }
 onresize=resize;resize()
@@ -70,18 +85,19 @@ function rendererReady(){
  if(!ren){
  try{
  const probe=document.createElement('canvas').getContext('webgl2')
+ if(!probe){Stream.fail('WebGL 2 required. Enable hardware acceleration and retry.');return false}
  if(probe){
   const info=probe.getExtension('WEBGL_debug_renderer_info')
   software=info&&/swiftshader|llvmpipe/i.test(probe.getParameter(info.UNMASKED_RENDERER_WEBGL))
   probe.getExtension('WEBGL_lose_context')?.loseContext()
  }
  ren=new T.WebGLRenderer({canvas:world,alpha:true,antialias:!software,powerPreference:'high-performance'})
- ren.shadowMap.enabled=true
+ ren.shadowMap.enabled=!!budget().shadow
  ren.shadowMap.type=T.PCFSoftShadowMap
  ren.toneMapping=T.ACESFilmicToneMapping
  ren.toneMappingExposure=1.22
  cam=new T.PerspectiveCamera(66,1,.045,100)}
- catch{fallback=world.getContext('2d');resize();return}
+ catch{Stream.fail('Unable to start WebGL 2');return false}
  let gl=ren.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info')
  software=info&&/swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
  resize()
@@ -91,8 +107,15 @@ function rendererReady(){
 let sunLight,sunDir=new V(-.52,.62,-.38).normalize()
 function initScene(){
  if(!rendererReady())return
+ snowMap??=groundTexture('snow');bump??=texture('normal.jpg',true);rockMap??=groundTexture('rock')
+ earth??=groundTexture('forest_ground_04');plank??=texture('weathered_planks.jpg')
  if(scene){party.forEach(o=>o.removeFromParent())}
- if(scene)M3D.safeDispose(scene)
+ if(scene){
+  sunLight?.shadow.dispose()
+  M3D.safeDispose(scene)
+  M3D.releaseScenery()
+ }
+ detailBatches=[];lastDetailX=Infinity
  scene=new T.Scene();flagCloth=[];smoke=null
  let storm=at>=11&&at<=15,late=at===17
  scene.fog=new T.FogExp2(storm?0x58718a:late?0xf0c592:0xdcc8ac,storm?.058:late?.022:.020)
@@ -132,6 +155,7 @@ function initScene(){
  colors.push(k**1.46,k**1.12,k)
  }
  plane.setAttribute('color',new T.Float32BufferAttribute(colors,3));plane.computeVertexNormals()
+ floorLOD=terrainLevels(plane,plane.parameters.widthSegments,plane.parameters.heightSegments)
  groundShader(plane)
  if(software){snowMap.anisotropy=1;rockMap.anisotropy=1;bump.anisotropy=1}
  // Real textured granite boulders & rocks (0 A.D. + Objaverse CC-BY/CC-BY-SA)
@@ -189,6 +213,8 @@ function buildTrail(theme,length){
  let X=course(d)+(random()<.5?-1:1)*((at>=11)?.58:1.65)
  if(![6,8,14].includes(at)&&!onSteps(d))objects.push({n:4,x:course(d)+(X>course(d)?1:-1)*2.49,d,s:.54,block:true})
  }
+ obstacles.cells.clear()
+ for(const o of objects)obstacles.add(o,o.x,-o.d)
  initScene();resize()
 }
 let touch
