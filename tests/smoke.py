@@ -14,8 +14,9 @@ with sync_playwright() as pw:
  p.evaluate("ren.render=()=>{ren.info.render.frame++}")
  p.evaluate("$('actions').firstChild.click()")
  assert p.evaluate("mode==='film'&&pc===0")
+ checkpoint=p.evaluate('JSON.stringify(save.progress)')
  p.evaluate('home()')
- for i in range(13):
+ for i in range(18):
   p.evaluate("""i=>{
    home()
    $('actions').children[2].click()
@@ -26,7 +27,8 @@ with sync_playwright() as pw:
   p.wait_for_function("!Stream.busy || !document.getElementById('retryLoad').hidden",timeout=35000)
   print(i,p.evaluate("[eventNow.task,visual,Stream.busy,$('loaderPct').textContent]"),errors,flush=True)
   assert not errors and not p.evaluate('Stream.busy')
-  if i==1:
+  assert p.evaluate('JSON.stringify(save.progress)')==checkpoint
+  if i==0:
    assert p.evaluate("!!expedition.dog?.crown && !!expedition.dog.nose")
    p.evaluate('settings()')
    for q,label in [(0,'Low'),(2,'High'),(1,'Medium')]:

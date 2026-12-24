@@ -396,26 +396,63 @@ function previewCast(i=0){
  btn('choices','Main menu',home)
  Stream.after(()=>speakLine(eventNow.line))
 }
+// Every location profile has a direct walkable story scene. Previewing
+// deliberately bypasses go(), which writes story and chapter checkpoints.
+const locationPreviews=Object.freeze([
+ ['Manebhanjan · Tea stall & blood pheasant','tea','manebhanjan'],
+ ['Meghma · Cloud forest','packs','meghma'],
+ ['Lameydhura · Village tea lane','shops','lameydhura'],
+ ['Tonglu to Tumling · Snowy ridge','tonglu','tonglu-ridge'],
+ ['Jaubari to Gairibas · Border pasture','jaubari','border-pasture'],
+ ['Singalila forest · Red panda','panda','singalila-forest'],
+ ['Lost in the fog · Whiteout','loop','whiteout'],
+ ['Night camp · Pitch the tent','tent','night-camp'],
+ ['Sandakphu · The last climb','climb','summit']
+])
+const extraScenePreviews=Object.freeze([
+ ['Chitrey monastery · Stag and hikers','wheel','walk'],
+ ['Gather wood at night','wood','walk'],
+ ['Kalipokhri · The black pond','pond','walk'],
+ ['Mend the prayer flags','flags','walk'],
+ ['Tea break','tea','interlude'],
+ ['The fall','fall','interlude'],
+ ['Bandage Meera','wrap','interlude'],
+ ['Light the hearth','fire','interlude']
+])
+function launchScenePreview(label,task,type='walk'){
+ const index=story.findIndex(e=>e.task===task&&e.type===type)
+ if(index<0)return
+ audio();game=initial();previewing=true;game.sample=true
+ pc=index;eventNow=story[pc]
+ const hiking=type==='walk'
+ show(hiking?'walk':'film');$('sceneLabel').textContent=label
+ if(hiking)startWalk(eventNow);else interlude(eventNow)
+}
+function sceneSection(title){
+ const heading=document.createElement('h3');heading.className='scene-section'
+ heading.textContent=title;$('box').append(heading)
+}
+function openSceneSelect(fromPause=false){
+ openBox('Scene select','Jump directly to any location. Your saved story stays unchanged.')
+ sceneSection('Nine locations')
+ for(const [label,task,key] of locationPreviews){
+  const button=btn('box',label,()=>launchScenePreview(label,task))
+  button.dataset.location=key
+ }
+ sceneSection('Extra scenes & activities')
+ btn('box','Meet the cast',()=>previewCast())
+ for(const [label,task,type] of extraScenePreviews){
+  btn('box',label,()=>launchScenePreview(label,task,type)).dataset.scene=task
+ }
+ btn('box','Back',fromPause?pause:closeBox)
+}
 function home(){
  previewing=false
  show('menu');visual='room';at=4;themeBuilt=-1
  $('actions').replaceChildren()
  btn('actions',icon('play')+(save.progress?'Continue':'New story'),()=>{audio();game=structuredClone(save.progress?.game||initial());go(save.progress?.pc||0)})
  btn('actions',icon('next')+'Try the trail',trailPreview)
- btn('actions',icon('on')+'Scene select',()=>{
-  openBox('Scene select','Try a scene without changing your saved story.')
-  btn('box','Meet the cast',()=>previewCast())
-  for(const [label,task] of [['Village life','shops'],['Blood pheasant','tea'],['Meadow · Stag and hikers','wheel'],['Red panda','panda'],['Tonglu · Snowstorm','tonglu'],['Jaubari valley','jaubari'],['Pitch the tent','tent'],['Gather wood at night','wood'],['Tea break','cup'],['The fall','fall'],['Bandage Meera','wrap'],['Light the hearth','fire']]){
-   btn('box',label,()=>{
-    audio();game=initial();previewing=true;game.sample=true
-    const hiking=['tea','wheel','panda','tent','wood','tonglu','jaubari','shops'].includes(task)
-    pc=story.findIndex(e=>e.task===(task==='cup'?'tea':task)&&(hiking?e.type==='walk':e.type==='interlude'))
-    eventNow=story[pc];show(hiking?'walk':'film');$('sceneLabel').textContent=label
-    if(hiking)startWalk(eventNow);else interlude(eventNow)
-   })
-  }
-  btn('box','Back',closeBox)
- })
+ btn('actions',icon('on')+'Scene select',()=>openSceneSelect())
  btn('actions',icon('book')+'Chapters',()=>{
  openBox('Chapters');titles.forEach((s,i)=>{
  let checkpoint=save.chapters?.[i]
@@ -443,6 +480,7 @@ function pause(){
  resetTouchControls()
  stopThemeMusic()
  openBox('Paused');btn('box','Resume',()=>{closeBox();if(wantThemeMusic())playThemeMusic()});if(!previewing)btn('box','Restart scene',()=>{game=structuredClone(save.progress.game);go(pc)})
+ if(previewing)btn('box','Switch location / scene',()=>openSceneSelect(true))
  if(mode==='walk')btn('box','Photo mode',enterPhotoMode).disabled=!!(Stream.busy||expedition?.breakTime||expedition?.build||expedition?.storm?.locked)
  btn('box','Settings',settings);btn('box','Main menu',home)
 }
