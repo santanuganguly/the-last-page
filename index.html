@@ -158,19 +158,20 @@ body.cinema #sceneLabel,body.cinema #stop,body.cinema #journal,body.cinema #repl
 (function(){
   const ov=document.getElementById('loaderOverlay'),bar=document.getElementById('loaderBar'),pct=document.getElementById('loaderPct');
   let done=false;
-  const setP=(v)=>{const n=Math.max(8,Math.min(100,Math.round(v)));if(bar)bar.style.width=n+'%';if(pct)pct.textContent=n+'%';};
-  const hide=()=>{if(done)return;done=true;setP(100);setTimeout(()=>{if(ov){ov.style.opacity='0';setTimeout(()=>ov.remove(),480);}},200);};
-  const hook=()=>{
-    if(window.THREE&&THREE.DefaultLoadingManager){
-      const m=THREE.DefaultLoadingManager;
-      const origP=m.onProgress,origL=m.onLoad;
-      m.onProgress=(u,l,t)=>{if(t>0)setP(l/t*98);if(origP)origP(u,l,t);};
-      m.onLoad=()=>{hide();if(origL)origL();};
-    }else setTimeout(hook,80);
-  };
-  hook();
-  window.addEventListener('load',()=>setTimeout(hide,2200));
-  setTimeout(hide,6000);
+  const setP=(v)=>{const n=Math.max(5,Math.min(100,Math.round(v)));if(bar)bar.style.width=n+'%';if(pct)pct.textContent=n+'%';};
+  const hide=()=>{if(done)return;done=true;setP(100);setTimeout(()=>{if(ov){ov.style.opacity='0';setTimeout(()=>ov.remove(),480);}},260);};
+  // Preload critical first-part assets in priority order so the opening scene appears instantly at 100%
+  const priority=[
+    'models/anims/male.glb','models/anims/female.glb',
+    'models/chars/arjun.glb','models/chars/shopkeeper.glb','models/chars/dawa.glb',
+    'models/props/bench.glb','models/env/market_winter.glb','models/env/house_stone.glb',
+    'models/env/snow_mountain.glb','audio/dog_bark.ogg'
+  ];
+  let loaded=0;
+  const step=()=>{loaded++;setP(loaded/priority.length*100);if(loaded>=priority.length)hide();};
+  Promise.all(priority.map(u=>fetch(u).then(r=>r.arrayBuffer()).catch(()=>null).finally(step)));
+  // Safety timeout so slow networks never stall on the loader
+  setTimeout(hide,12000);
 })();
 </script>
 <svg style="position:absolute;width:0;height:0"><defs><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".46" numOctaves="3"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="7" intercept="-1.55"/><feFuncG type="linear" slope="7" intercept="-1.55"/><feFuncB type="linear" slope="7" intercept="-1.55"/></feComponentTransfer></filter><mask id="grain"><rect width="100%" height="100%" fill="white" filter="url(#noise)"/></mask></defs></svg>
