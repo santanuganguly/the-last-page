@@ -20,7 +20,7 @@ function independentWalk(e,id,i,dt){
   }
   const cap=i>=2?team[i-2].d-1.27:end
   let goal=h.pace*h.tempo*(onSteps(h.d)?.84:1)*clamp((cap-h.d)*1.6,0,1)
-  if(h.action||h.wait>0||v.storm?.locked||yielding)goal=0
+  if(h.action||h.wait>0||v.storm?.locked||yielding||h.scenicPause)goal=0
 
   h.speed+=clamp(goal-h.speed,-3*dt,2.7*dt)
   h.d=min(end,cap,h.d+h.speed*dt)
@@ -34,11 +34,11 @@ function independentWalk(e,id,i,dt){
  h.physicsReady=true
  if(Math.hypot(resolved.x-oldX,resolved.z-oldZ)<.01&&h.speed>.1)h.speed=Math.max(0,h.speed-dt*3)
  const d=h.d,dx=resolved.x-oldX,dz=-d-oldZ
- const angle=yielding&&hypot(dx,dz)>.01?Math.atan2(dx,dz):pi-Math.atan2(course(d+1)-course(d),1)
+ const angle=yielding&&hypot(dx,dz)>.01?Math.atan2(dx,dz):scenicHeading(h,pi-Math.atan2(course(d+1)-course(d),1))
  actor.position.set(resolved.x,height(resolved.x,d),-d)
  actor.rotation.y=v.walkers[id]?.angle??angle
  if(yielding){h.next=max(h.next??0,1.2);actor.userData.setAction(null)}
- else companionBreak(v,h,id,i,dt,fixed)
+ else if(!h.scenicPause)companionBreak(v,h,id,i,dt,fixed)
  const distance=abs(d-dist)
  if(distance>budget().radius&&!h.action){actor.visible=false;groundDiscs[id].visible=false;return}
  h.poseAge=(h.poseAge||0)+dt
@@ -382,7 +382,6 @@ function blowingSnow(t,w,h,p){
   }
   snow.stroke()
  }
- if(ac&&wind&&save.sound)wind.setTargetAtTime(0,ac.currentTime,.3)
  return true
 }
 

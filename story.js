@@ -17,10 +17,11 @@ function noise(hz){
  let src=ac.createBufferSource(),filter=ac.createBiquadFilter(),g=ac.createGain()
  src.buffer=noiseBuffer;filter.frequency.value=hz;src.connect(filter).connect(g).connect(mix);return [src,g.gain]
 }
-function crunch(){
+function crunch(surface='snow'){
  if(!ac||!save.sound)return
- let [src,g]=noise(1250+Math.random()*1300),n=ac.currentTime
- g.setValueAtTime(.0001,n);g.linearRampToValueAtTime(.23,n+.03);g.exponentialRampToValueAtTime(.0001,n+.28);src.start(n,Math.random());src.stop(n+.3);note(74,.15,.06)
+ const style=typeof trailFootMix!=='undefined'?(trailFootMix[surface]||trailFootMix.snow):{filter:1,level:1,tail:1}
+ let [src,g]=noise((1250+Math.random()*1300)*style.filter),n=ac.currentTime
+ g.setValueAtTime(.0001,n);g.linearRampToValueAtTime(.23*style.level,n+.03);g.exponentialRampToValueAtTime(.0001,n+.28*style.tail);src.start(n,Math.random());src.stop(n+.3*style.tail);note(74,.15,.06*style.level)
 }
 function audio(){
  if(ac){ac.resume();return}

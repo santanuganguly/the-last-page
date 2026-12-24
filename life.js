@@ -74,7 +74,9 @@ function trekPose(id,path,X,heading,dt,gait){
  if(!gait.action)pole10(p,t,f)
  positionActor(id,X,path,a,f,t)
  p.position.y=height(X,path)
- p.rig.head.rotation.set(-.03+.03*sin(clock*1.1+id),.12*sin(clock*.85+id*2),0)
+ const playerNear=abs(path-dist)<2.8&&!gait.action
+ const look=playerNear?Math.atan2(sin(Math.atan2(x-X,path-dist)-a),cos(Math.atan2(x-X,path-dist)-a)):0
+ p.rig.head.rotation.set(-.03+.03*sin(clock*1.1+id),clamp(look,-.65,.65)*.7+.12*sin(clock*.85+id*2),0)
 
 }
 function equipLocal(p,id){
@@ -233,7 +235,6 @@ function weatherFX(t){
   snow.moveTo(x,y);snow.lineTo(x+l*(.24+.59*gust),y+l)
  }
  snow.stroke()
- if(ac&&wind&&save.sound)wind.setTargetAtTime(0,ac.currentTime,.3)
  if(ac&&expedition.rain)expedition.rain.setTargetAtTime(amount*(.058+.039*gust),ac.currentTime,.2)
  return true
 }

@@ -36,10 +36,12 @@ function addForest(trees,snowfall){
  const buckets=snowfall
   ?{'models/env/fir_winter.glb':[],'models/env/spruce.glb':[],'models/env/cedar.glb':[]}
   :{'models/env/fir_tree.glb':[],'models/env/pine_tall.glb':[],'models/env/pine_aleppo.glb':[],'models/env/cedar.glb':[],'models/env/birch.glb':[],'models/env/fir_sapling.glb':[]}
+ const identity=trailIdentity(at,eventNow?.task)
  const keys=Object.keys(buckets)
  for(let [i,o] of trees.entries()){
   let {x:X,d,s}=o,y=height(X,d)-.28
-  const k=keys[(i*7+Math.floor(abs(X*3+d)))%keys.length]
+  const variant=(i*7+Math.floor(abs(X*3+d)))%keys.length
+  const k=!snowfall&&identity.forest==='dense'&&i%3===0?'models/env/cedar.glb':!snowfall&&identity.forest==='pasture'&&i%3===0?'models/env/fir_sapling.glb':keys[variant]
   const h=max(3.6,s*(k.includes('sapling')?.72:k.includes('cedar')?.96:k.includes('birch')?.84:1.05))
   trailPhysics.add(circleCollider(X,-d,max(.17,min(.48,h*.045)),scene))
   buckets[k].push({x:X,y,z:-d,sx:h*(.92+random()*.18),sy:h,sz:h*(.92+random()*.18),rotY:random()*6.28})
@@ -50,7 +52,7 @@ function addForest(trees,snowfall){
 }
 function floorCover(){
  const ferns=[],bushes=[],stones=[]
- for(let i=0;i<(software?180:360);i++){
+ for(let i=0;i<Math.round((software?180:360)*trailIdentity(at,eventNow?.task).cover);i++){
   let d=random()*(mission.length+12),X=course(d)+(random()<.5?-1:1)*(2.25+random()*5.8)
   if(at===4&&X>1.5&&d>5&&d<24)continue
   if(at>7&&random()<.55)continue

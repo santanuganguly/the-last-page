@@ -286,7 +286,7 @@ function playBirdChirp(){
   o.frequency.setValueAtTime(base,ts)
   o.frequency.exponentialRampToValueAtTime(base*(1.22+Math.random()*.18),ts+.045)
   o.frequency.exponentialRampToValueAtTime(base*.88,ts+.095)
-  g.gain.setValueAtTime(.0001,ts);g.gain.linearRampToValueAtTime(.032,ts+.018);g.gain.exponentialRampToValueAtTime(.0001,ts+.10)
+  g.gain.setValueAtTime(.0001,ts);g.gain.linearRampToValueAtTime(.016,ts+.018);g.gain.exponentialRampToValueAtTime(.0001,ts+.10)
   o.connect(g);g.connect(ctx.destination);o.start(ts);o.stop(ts+.11)
  }
 }
@@ -299,11 +299,13 @@ function playDogBark(){
  dogBarkUntil=performance.now()+1100
 }
 setInterval(()=>{
- if(!save.sound||paused||mode!=='walk')return
+ if(!save.sound||paused||document.hidden||mode!=='walk')return
  if(typeof player!=='undefined'&&player&&!player.paused&&!player.ended)return
  if($('dialog')&&!$('dialog').hidden)return
  const now=performance.now()
- if(now>=nextBirdAt){playBirdChirp();nextBirdAt=now+6500+Math.random()*7500}
+ if(now>=nextBirdAt){
+  if(at<=8&&!expedition?.storm?.power)playBirdChirp();nextBirdAt=now+(trailIdentity(at,eventNow?.task).forest==='dense'?5000:9500)+Math.random()*7500
+ }
  if(now>=nextBarkAt){if(expedition?.dog)playDogBark();nextBarkAt=now+16000+Math.random()*16000}
 },1000)
 document.addEventListener('pointerdown',()=>{if(wantThemeMusic())playThemeMusic()},{once:true})
@@ -329,6 +331,7 @@ function startQuietScene(e){
 }
 let autoNext=null,autoDelay=0
 function show(m){
+ leavePhotoMode(false);$('trailChatter').hidden=true
  if(typeof party!=="undefined")for(const p of party||[]){if(p?.stick10)p.stick10.visible=false;if(p?.userData?.setGrip)p.userData.setGrip({poleSide:0});if(p?.userData?.setAction)p.userData.setAction(null)}
  resetBreaks()
  restBuilder()
@@ -440,6 +443,7 @@ function pause(){
  resetTouchControls()
  stopThemeMusic()
  openBox('Paused');btn('box','Resume',()=>{closeBox();if(wantThemeMusic())playThemeMusic()});if(!previewing)btn('box','Restart scene',()=>{game=structuredClone(save.progress.game);go(pc)})
+ if(mode==='walk')btn('box','Photo mode',enterPhotoMode).disabled=!!(Stream.busy||expedition?.breakTime||expedition?.build||expedition?.storm?.locked)
  btn('box','Settings',settings);btn('box','Main menu',home)
 }
 function openJournal(){
@@ -551,11 +555,13 @@ function drawSheet(){
  btn('choices',(kind==='kit'?'Pack':'Continue')+' · '+selected.length+' / '+count,()=>{done();advance()}).disabled=selected.length!==count
 }
 function message(text){$('notice').hidden=false;$('notice').textContent=text;messageUntil=clock+2.8}
+let lastSceneryKey
 function prepare(theme){
  Stream.begin()
  if(!rendererReady())return
- if(lastGreen!==greenTrail()||themeBuilt!==theme||!scene||theme===6){
-  lastGreen=greenTrail();themeBuilt=theme;buildTrail(theme,62)
+ const sceneryKey=trailIdentity(theme,eventNow?.task).key
+ if(lastGreen!==greenTrail()||themeBuilt!==theme||lastSceneryKey!==sceneryKey||!scene||theme===6){
+  lastGreen=greenTrail();lastSceneryKey=sceneryKey;themeBuilt=theme;buildTrail(theme,62)
  }else at=theme
  $('world').hidden=$('vista').hidden=false;pitch=yaw=0
  weather=greenTrail()?0:theme===6?0:theme===14?.12:theme===15?.52:theme===11?.78:theme===17?.06:.024
@@ -718,7 +724,7 @@ function update(dt){
   const travel=hypot(x-oldX,dist-oldD)
   moving=travel>1e-4
   movePhase+=travel*4.2
-  if(movePhase-lastStep>pi){lastStep+=pi;crunch()}
+  if(movePhase-lastStep>pi){lastStep+=pi;crunch(trailFootSurface(at,e.task,dist,x-course(dist),onSteps(dist)))}
   let deep=abs(x-course(dist))>1.54
   if(moving)game.stamina=max(0,game.stamina-dt*(sprint?9:2)*(deep?1.52:1)*(climb||game.carry?1.5:1))
   if(loop)loss(dt*(has(0)?.55:1)*(deep?1.5:1))
@@ -747,6 +753,7 @@ function update(dt){
  party[0].visible=false
  groundDiscs[0].visible=false
  expedition.dog?.update(dt)
+ updateTrailSocial(expedition,dt)
  e.actors.forEach((id,i)=>independentWalk(e,id,i,dt))
  strideLevel+=(Number(moving)-strideLevel)*(1-Math.exp(-dt*10))
  const p=movePhase
@@ -836,13 +843,14 @@ $('headlamp').onclick=()=>{if(has(1)||game.battery>0)toggleLamp();else message('
 onkeydown=e=>{
  if(Stream.busy)return
  let k=e.key.toLowerCase()
- if(k==='escape'&&!e.repeat){paused?closeBox():pause();return}
+ if(k==='escape'&&!e.repeat){if(photoActive)leavePhotoMode();else paused?closeBox():pause();return}
  if(!paused&&visual==='tourist'&&['1','2','3'].includes(k)&&!e.repeat){e.preventDefault();$("choices").children[Number(k)-1]?.click();return}
  if(paused)return
  if(take?.kind==='wrap'&&[' ','e','enter'].includes(k)){e.preventDefault();take.holding=true;return}
  if(!e.repeat&&!(document.activeElement.tagName==='BUTTON'&&k==='enter')){
   if(k==='b'&&mode==='walk')reverseTrailView()
   else if(k==='r'&&canLook())centerLook()
+  else if(k==='p'&&mode==='walk')enterPhotoMode()
   else if(mode==='menu'&&k==='enter')$('actions').firstChild.click()
   else if(mode!=='menu'&&k==='n'&&!timer&&!previewing)openJournal()
   else if(mode==='film'&&[' ','enter','e'].includes(k)){e.preventDefault();if(autoNext)skipLine();else $('choices').querySelector('button:not(:disabled)')?.click()}
@@ -859,6 +867,7 @@ onkeyup=e=>{const k=e.key.toLowerCase();keys[k]=false;if([' ','e','enter'].inclu
 onblur=()=>{keys={};resetTouchControls();if(!Stream.busy&&mode==='walk'&&!paused)pause()}
 let renderTime=-1
 function tick(ms){
+ updateTrailWind()
  let delta=max(0,(ms-lastTime)/1000),dt=min(delta,.24);lastTime=ms
  if(!paused&&!document.hidden&&!Stream.waiting){
  if(Stream.busy)dt=0
@@ -882,6 +891,7 @@ function tick(ms){
 }
 const shadowMat=new T.MeshBasicMaterial({map:paint(96,96,c=>{let g=c.createRadialGradient(48,48,0,48,48,48);g.addColorStop(0,'#040812ec');g.addColorStop(1,'#04081200');c.fillStyle=g;c.fillRect(0,0,96,96)}),transparent:true,depthWrite:false})
 let roomReady=false
+bindPhotoControls()
 home();requestAnimationFrame(tick)
 // Let the poster and menu paint before preparing the animated lodge.
 requestAnimationFrame(()=>requestAnimationFrame(()=>{

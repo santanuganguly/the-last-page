@@ -133,6 +133,15 @@ function buildExpedition(e){
  }
  if(greenTrail()||e.task==='jaubari')grassland()
  highCountry(v,e)
+ // One small landmark per relevant village rather than new duplicated
+ // geometry everywhere. Familiar silhouettes make the altitude change visible.
+ const landmark=e.task==='wheel'?['Chitrey stone building','models/env/house_stone.glb',22,6.7,3.6]:
+  e.task==='jaubari'?['Jaubari farmstead','models/env/farmstead_himalaya.glb',34,7.8,3.8]:
+  e.task==='packs'?['Meghma timber lodge','models/env/house_timber.glb',37,7.4,4.1]:null
+ if(landmark){
+  const [name,url,d,offset,h]=landmark,g=trailGroup(name,d,offset)
+  M3D.placeModel(g,url,{name,height:h,rotY:-.48,sink:.27})
+ }
  if(at===6){
   valley()
   if(e.task==='jaubari'){
@@ -145,7 +154,7 @@ function buildExpedition(e){
    addForest(fringe,false)
    for(const o of scene.children.slice(before))decoration.add(o)
   }
-  scene.fog.density=.020
+  scene.fog.density=trailIdentity(at,e.task).density
   if(e.task==='tonglu'){
    $('world').style.filter='sepia(.17) saturate(1.32) brightness(1.02)'
   }else $('world').style.filter='saturate(1.13)'

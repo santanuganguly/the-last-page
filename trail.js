@@ -59,6 +59,7 @@ function resize(){
   ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()
  }
  if(fallback){world.width=innerWidth;world.height=innerHeight}
+ if(typeof photoActive!=='undefined'&&photoActive&&ren&&scene)ren.render(scene,cam)
 }
 onresize=resize;resize()
 function mesh(geo,mat,x,y,d){
@@ -123,9 +124,10 @@ function initScene(){
  trailPhysics.clear()
  scene=new T.Scene();flagCloth=[];smoke=null
  let storm=at>=11&&at<=15,late=at===17
- scene.fog=new T.FogExp2(storm?0x58718a:late?0xf0c592:0xdcc8ac,storm?.058:late?.022:.020)
- scene.add(new T.HemisphereLight(storm?0x7fa4cc:0xffe2b5,storm?0x333c4a:0x4b4236,storm?.54:.92))
- let sun=sunLight=new T.DirectionalLight(storm?0xb8d0ee:late?0xffbe70:0xffcf8f,storm?1.0:4.2)
+ const identity=trailIdentity(at,eventNow?.task)
+ scene.fog=new T.FogExp2(identity.fog,identity.density)
+ scene.add(new T.HemisphereLight(identity.sky,storm?0x333c4a:identity.forest==='dense'?0x384c3c:0x4b4236,storm?.54:.92))
+ let sun=sunLight=new T.DirectionalLight(identity.sun,storm?1.0:4.2)
  const rimLight=new T.DirectionalLight(storm?0x7fa8dc:0xaecdf5,storm?.55:1.25)
  rimLight.position.set(-18,14,-24);scene.add(rimLight)
  sunDir.set(late?-.32:-.64,late?.34:.58,late?-.88:-.42).normalize()
@@ -208,7 +210,8 @@ function initScene(){
 }
 function buildTrail(theme,length){
  at=theme;grade(theme);mission={length,side:0};seed=theme*611;dist=pitch=yaw=0;x=course(0);objects=[]
- for(let i=0;i<(software?70:104);i++){
+ const identity=trailIdentity(theme,eventNow?.task)
+ for(let i=0;i<Math.round((software?70:104)*(identity.forest==='dense'?1.20:identity.forest==='pasture'?.75:1));i++){
  let d=random()*(mission.length+23)-6,sign=random()<.54?1:-1,X=course(d)+sign*(3.9+random()*10)
  if(at===17&&d>40||at===4&&((sign===1&&d<17&&d>1)||(sign===-1&&d>6&&d<19)))continue
  if(at===6&&(sign<0||i%5))continue
