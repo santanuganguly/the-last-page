@@ -422,7 +422,7 @@ function home(){
  btn('actions',icon('gear')+'Settings',settings)
 }
 function settings(){
- openBox('Settings','Dialogue plays automatically. Press Space to skip a line. Choose a reply when prompted. WASD or arrows to walk in first person. Shift runs. Move the mouse to look around. R centres the view. E interacts, F toggles light, N opens the notebook. On mobile, use the thumbstick and drag elsewhere to look. Animal models from Sketchfab via Objaverse, adapted under CC BY 4.0 — Animated Dog, Shiba Inu by quander, Donkey 3D by Talha Riaz and Red Panda by Paleo Modelist.')
+ openBox('Settings','Dialogue plays automatically. Press Space to skip a line. Choose a reply when prompted. WASD or arrows to walk in first person. Shift runs. Move the mouse to look around. R centres the view. E interacts, F toggles light, N opens the notebook. Press H to drink water or Y to wave. On mobile, use the thumbstick, drag to look, and open the trail actions menu. Animal models from Sketchfab via Objaverse, adapted under CC BY 4.0 — Animated Dog, Shiba Inu by quander, Donkey 3D by Talha Riaz and Red Panda by Paleo Modelist.')
  btn('box','All sound <small>'+(save.sound?'On':'Off')+'</small>',()=>{mute();settings()})
  btn('box','Character voices <small>'+(save.voice?'On':'Off')+'</small>',()=>{save.voice=!save.voice;record();settings()})
  const current=renderQuality()
@@ -851,7 +851,7 @@ onkeydown=e=>{
   else if(mode==='walk'){
    if(k==='f')$('headlamp').click()
    if(k==='e'||k===' '){e.preventDefault();doInteract()}
-   if('hm'.includes(k))startBreak(k)
+   if(isTrailAction(k))startBreak(k)
 
   }
  }

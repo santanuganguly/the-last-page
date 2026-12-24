@@ -386,7 +386,10 @@ function blowingSnow(t,w,h,p){
  return true
 }
 
-const trailKeys={p:'Pet',g:'Pick',h:'Drink',t:'Watch',m:'Phone',c:'Feed',y:'Wave'}
+const trailKeys=Object.freeze({h:'Drink',y:'Wave'})
+const trailActionKeys=Object.freeze(Object.keys(trailKeys))
+const isTrailAction=k=>trailActionKeys.includes(k)
+const pickTrailAction=i=>trailActionKeys[((i%trailActionKeys.length)+trailActionKeys.length)%trailActionKeys.length]
 const breakProps=new Map()
 function closeBreaks(){
  $('breakList').hidden=true;$('breakToggle').setAttribute('aria-expanded','false')
@@ -398,7 +401,7 @@ $('breakToggle').onclick=()=>{
 for(const [key,name] of Object.entries(trailKeys)){
  const b=document.createElement('button')
  b.innerHTML=key.toUpperCase()+'<small>'+name+'</small>'
- b.title=({p:'Pet Chai',g:'Pick a flower',h:'Drink water',t:'Check watch',m:'Check phone',c:'Feed Chai a dog biscuit',y:'Wave hello'})[key]
+ b.title=({h:'Drink water',y:'Wave hello'})[key]
  b.onclick=()=>startBreak(key);$('breakList').appendChild(b)
 }
 new ResizeObserver(()=>{$('actionKey').style.setProperty('--offset',($('use').offsetWidth/2-48)+'px')}).observe($('use'))
@@ -410,59 +413,31 @@ function resetBreaks(){
  }
  for(const p of party||[])p.userData.setGrip({breakMode:null,breakU:0,breakTarget:null})
 }
-function flower(parent){
- const g=joint(parent,'Wildflower')
- cyl(g,0x53834d,0,.08,0,.005,.17)
- for(let i=0;i<7;i++)oval(g,0xed5b85,.032*sin(i*.898),.17,.032*cos(i*.898),.024,.014,.024)
- oval(g,0xffc745,0,.188,0,.023,.018,.023)
+// Only the optional drinking bottle is created, and only when used.
+function propFor(id,actor=party[id]){
+ const key=id+'h'
+ if(breakProps.has(key))return breakProps.get(key)
+ const wrist=actor.getObjectByName('WristR'),g=joint(wrist,'Water bottle',0,0,0)
+ cyl(g,0x2296a9,0,0,0,.045,.20)
+ cyl(g,0xe6f2f7,0,.11,0,.023,.032)
+ cyl(g,0x193541,0,-.088,0,.047,.025)
+ breakProps.set(key,g)
  return g
 }
-function propFor(id,k,actor=party[id]){
- const key=id+k
- if(breakProps.has(key))return breakProps.get(key)
- // WristR is already synced to the EXACT palm grip center — mount props at (0,0,0) with zero floating offset!
- const wrist=actor.getObjectByName('WristR'),g=joint(wrist,'Trail item',0,0,0)
- if(k==='c'){
-  block3(g,0xeab065,0,0,0,.125,.031,.064)
-  for(let i of [-1,1])for(let j of [-1,1])oval(g,0xeab065,.058*i,0,j*.024,.031,.02,.028)
- }else if(k==='h'){
-  cyl(g,0x2296a9,0,0,0,.045,.20)
-  cyl(g,0xe6f2f7,0,.11,0,.023,.032)
-  cyl(g,0x193541,0,-.088,0,.047,.025)
- }else if(k==='m'){
-  block3(g,0x172432,0,.02,0,.085,.158,.016)
-  block3(g,new T.MeshBasicMaterial({color:0x75d6ef}),0,.02,-.01,.076,.134,.003)
- }else if(k==='g'){
-  const fl=flower(g);fl.position.set(0,-.08,0)
- }else if(k==='t'){
-  g.position.set(0,0,0)
-  cyl(g,0x172a36,0,0,0,.057,.037)
-  cyl(g,0xffcf73,0,0,.054,.038,.014).rotation.x=pi/2
-  cyl(g,0x152235,0,0,.063,.032,.006).rotation.x=pi/2
-  block3(g,0xffffff,0,.011,.068,.004,.022,.003)
-  block3(g,0xffffff,.009,0,.068,.018,.004,.003)
- }
- breakProps.set(key,g);return g
-}
 function makeBreak(v,id,k,actor=party[id]){
- const a={actor,id,k,t:0,duration:k==='p'?4.1:k==='g'?3.5:3+Math.random()*.75}
- if(k==='p')v.pet=a
- if(k==='g'){
-  const pt=actor.localToWorld(new V(-.23,0,.52))
-  a.bloom=flower(decoration);a.bloom.position.set(pt.x,actor.position.y,pt.z)
- }
- return a
+ if(!isTrailAction(k))return null
+ return {actor,id,k,t:0,duration:3+Math.random()*.75}
 }
 function finishBreak(v,a){
- if(a===v.pet)v.pet=null
- if(a.bloom)a.bloom.removeFromParent()
- const prop=breakProps.get(a.id+(a.feed?"c":a.k))
+ if(!a)return
+ const prop=breakProps.get(a.id+a.k)
  if(prop)prop.visible=false
  const p=a.actor
- if(p?.userData?.setAction)p.userData.setAction(null)
- if(p?.userData?.setGrip)p.userData.setGrip({breakMode:null,breakU:0,breakTarget:null})
+ p?.userData?.setAction?.(null)
+ p?.userData?.setGrip?.({breakMode:null,breakU:0,breakTarget:null})
 }
 function gesture(v,a,dt){
+ if(!a||!isTrailAction(a.k)){finishBreak(v,a);return true}
  const {id,k,actor:p}=a
  a.t+=dt
  const u=a.t/a.duration,f=smooth(0,.26,u)*(1-smooth(.76,1,u))
@@ -472,32 +447,14 @@ function gesture(v,a,dt){
   if(u>=1)finishBreak(v,a)
   return u>=1
  }
- const bMode=k==='h'?'drink':k==='m'?'phone':k==='t'?'watch':k==='g'?'pick':k==='p'?(a.feed?'feed':'pet'):null
- if(p.userData?.setAction)p.userData.setAction(k==='h'?'drink':k==='m'?'phone':'idle')
- if(p.userData?.setGrip){
-  let bTarget=a.bloom?a.bloom.position.clone().add(new V(0,.093,0)):null
-  if(k==='p'&&v.dog?.crown){
-   bTarget=(a.feed&&v.dog.nose||v.dog.crown).getWorldPosition(new V())
-   bTarget.y+=a.feed?-.01:.07
-  }
-  p.userData.setGrip({breakMode:bMode,breakU:clamp(u,0,1),breakTarget:bTarget})
- }
+ p.userData.setAction('drink')
+ p.userData.setGrip({breakMode:'drink',breakU:clamp(u,0,1),breakTarget:null})
  const sip=smooth(.24,.44,u)*(1-smooth(.66,.82,u))
- if(a.feed){
-  const biscuit=propFor(id,'c',p);biscuit.visible=u<.56
-  if(u>=.56&&!a.fed){a.fed=true;if(id===0)message('Chai crunches the biscuit and wags his tail.');crunch()}
- }
- if(k!=='p'){
-  const prop=propFor(id,k,p)
-  const appear=k==='g'?Number(u>.435):smooth(.04,.17,u)
-  prop.scale.setScalar(appear*(1-smooth(.82,.97,u)))
-  prop.visible=prop.scale.x>0
-  if(a.bloom)a.bloom.visible=u<=.435
-  if(k==='t')prop.rotation.y=-1.15
-  else prop.quaternion.copy(prop.parent.getWorldQuaternion(new T.Quaternion()).invert()).multiply(p.quaternion)
-  if(k==='h')prop.rotateX(-1.15*f-.62*sip)
-  if(k==='m')prop.rotateX(.34)
- }
+ const prop=propFor(id,p)
+ prop.scale.setScalar(smooth(.04,.17,u)*(1-smooth(.82,.97,u)))
+ prop.visible=prop.scale.x>0
+ prop.quaternion.copy(prop.parent.getWorldQuaternion(new T.Quaternion()).invert()).multiply(p.quaternion)
+ prop.rotateX(-1.15*f-.62*sip)
  if(u>=1){finishBreak(v,a);return true}
  return false
 }
@@ -512,24 +469,19 @@ function companionBreak(v,h,id,i,dt,fixed){
  h.next-=dt
  p.rig.head.rotation.y+=.48*sin(clock*.72+id*3)*smooth(.25,.84,sin(clock*.53+id))
  if(!h.action&&h.next<0){
-  const choices='hm'
-  h.turn??=id%choices.length
-  h.action=makeBreak(v,id,choices[h.turn++%choices.length])
+  h.turn??=id%trailActionKeys.length
+  h.action=makeBreak(v,id,pickTrailAction(h.turn++))
   h.next=9+Math.random()*6
  }
  if(h.action&&gesture(v,h.action,dt))h.action=null
 }
 function startBreak(k){
+ if(!isTrailAction(k))return
  const v=expedition
  if(!v||paused||mode!=='walk'||v.build||v.breakTime||v.storm?.locked||onTimer)return
- if(k==="p"||k==="c"){
-  if(!v.dog)return message('Chai is catching up…')
-  if(v.pet){finishBreak(v,v.pet);for(const h of v.team||[])if(h.action?.k==='p')h.action=null}
- }
  closeBreaks()
  positionActor(0,x,dist,pi)
- v.breakTime=makeBreak(v,0,k==='c'?'p':k)
- if(k==='c'){messageUntil=0;v.breakTime.feed=true;v.breakTime.duration=4.6}
+ v.breakTime=makeBreak(v,0,k)
  v.idle=0
 }
 function trailBreakFrame(v,dt,moving){
@@ -537,18 +489,18 @@ function trailBreakFrame(v,dt,moving){
  $('breakBar').hidden=!!(blocked||v.breakTime)
  if(blocked){closeBreaks();if(v.breakTime){finishBreak(v,v.breakTime);v.breakTime=null}return}
  v.idle=moving||v.breakTime||v.now||near||!$('breakList').hidden?0:(v.idle||0)+dt
- if(v.idle>14&&eventNow.task!=='loop'){startBreak('htm'[Math.floor(Math.random()*3)]);if(v.breakTime)v.breakTime.auto=true}
+ if(v.idle>14&&eventNow.task!=='loop'){startBreak('h');if(v.breakTime)v.breakTime.auto=true}
  const a=v.breakTime
  if(a){
   $('use').hidden=true;walkingRig.visible=false
-  const p=party[0],low='pg'.includes(a.k)
+  const p=party[0]
   // Run gesture FIRST so breakMode/breakU are set BEFORE positionActor calls p.pose() in the SAME frame!
   const eye=cam.position.clone(),view=cam.quaternion.clone()
   const ended=gesture(v,a,dt)
   positionActor(0,x,dist,pi)
-  const zoom=(cam.aspect<.85?1.52:1)*(low?1.05:a.k==="y"?.93:.68)
-  cam.position.copy(p.position).add(new V((a.k==="y"?.66:1.52)*zoom,low?1.17:1.68,-1.65*zoom))
-  cam.lookAt(p.position.clone().add(new V(.1,low?.83:a.k==="y"?1.29:1.39,-.24)))
+  const zoom=(cam.aspect<.85?1.52:1)*(a.k==="y"?.93:.68)
+  cam.position.copy(p.position).add(new V((a.k==="y"?.66:1.52)*zoom,1.68,-1.65*zoom))
+  cam.lookAt(p.position.clone().add(new V(.1,a.k==="y"?1.29:1.39,-.24)))
   const blend=smooth(0,.42,a.t)*(1-smooth(a.duration-.43,a.duration,a.t))
   cam.position.lerp(eye,1-blend)
   cam.quaternion.slerp(view,1-blend)
@@ -702,7 +654,7 @@ function ridgeWeather(v,dt){
   if(!busy&&o.rest>0&&o.walk<.1&&!o.rested){
    o.rested=true
    o.turn??=o.id
-   o.action=makeBreak(v,'guest'+p.id,'thmg'[o.turn++%4],p)
+   o.action=makeBreak(v,'guest'+p.id,pickTrailAction(o.turn++),p)
   }
   if(o.rest<=0)o.rested=false
   if(o.action){

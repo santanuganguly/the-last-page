@@ -34,7 +34,10 @@ with sync_playwright() as pw:
     assert p.evaluate('save.quality')==q
     assert p.evaluate('ren.shadowMap.enabled')==bool(q)
    p.evaluate('closeBox()')
-   for k in 'pghctmy':
+   assert p.evaluate("Array.from(document.querySelectorAll('#breakList button')).map(b=>b.title).join(',')==='Drink water,Wave hello'")
+   for k in 'pgctm':
+    assert p.evaluate('k=>{startBreak(k);return !expedition.breakTime}',k)
+   for k in 'hy':
     assert p.evaluate("""k=>{
       startBreak(k)
       if(!expedition.breakTime)return false

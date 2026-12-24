@@ -10,7 +10,7 @@ Run `python3 -m http.server 8000` in this directory and open http://localhost:80
 
 Use WASD or the arrow keys to walk, the mouse to look, Shift to run, E to interact and F to switch the headlamp on or off. On a touchscreen, use the thumbstick and drag to look around.
 
-Press B to turn around and R to centre the view. Open the ✦ menu for trail activities or press P to pet Chai, G to pick a flower, H to drink, T to check your watch, M to check your phone, C to feed Chai or Y to wave.
+Press B to turn around and R to centre the view. Open the ✦ menu for optional trail activities: H to drink water or Y to wave.
 
 During a whiteout, press E or tap the round E button for each tent step. Wait for visibility to return, then pack up to continue.
 
