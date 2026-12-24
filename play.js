@@ -808,8 +808,8 @@ function update(dt){
   }
  }
  if(game.late&&e.task==='packs')$('world').style.filter='brightness(.71)'
- // Minimal seated idle motion for the old man listening to the radio
- const om=scene.getObjectByName('StartOldMan')||scene.getObjectByName('BenchOldMan')
+ // Minimal seated idle motion for the old man listening to the radio (cached lookup)
+ const om=(window._omRef&&window._omRef.parent)?window._omRef:(window._omRef=scene.getObjectByName('StartOldMan')||scene.getObjectByName('BenchOldMan'))
  if(om){
   om.rotation.z=sin(elapsed*1.05)*.012
   if(om.rig?.head){om.rig.head.rotation.x=.05*sin(elapsed*.9);om.rig.head.rotation.y=.09*sin(elapsed*.42)}
@@ -837,18 +837,22 @@ function update(dt){
   if(!showVL){
    vl.style.display='none';vl.style.opacity='0'
   }else if(typeof sunLight!=='undefined'&&sunLight){
-   const sv=sunLight.position.clone().normalize().multiplyScalar(140).add(cam.position).project(cam)
+   const sv=(window._sunVec||(window._sunVec=new T.Vector3())).copy(sunLight.position).normalize().multiplyScalar(140).add(cam.position).project(cam)
    if(sv.z<1){
-    const sx=(sv.x*.5+.5)*100,sy=(-sv.y*.5+.5)*100
-    const dx=50-sx,dy=50-sy
-    const f1x=50+dx*.45,f1y=50+dy*.45
-    const f2x=50+dx*.82,f2y=50+dy*.82
-    vl.style.display='block'
-    vl.style.opacity=String(clamp(.72-Math.hypot(sv.x,sv.y)*.22,.08,.72))
-    vl.style.background=
-     `radial-gradient(circle at ${sx}% ${sy}%,rgba(255,244,210,.55) 0%,rgba(255,208,132,.24) 14%,rgba(255,180,98,.09) 34%,rgba(0,0,0,0) 62%),`+
-     `radial-gradient(circle at ${f1x}% ${f1y}%,rgba(255,242,200,.24) 0%,rgba(255,212,130,.06) 2%,rgba(0,0,0,0) 4.8%),`+
-     `radial-gradient(circle at ${f2x}% ${f2y}%,rgba(235,250,210,.16) 0%,rgba(0,0,0,0) 3.8%)`
+    const sx=Math.round((sv.x*.5+.5)*1000)/10,sy=Math.round((-sv.y*.5+.5)*1000)/10
+    const key=sx+','+sy
+    if(vl.dataset.sunKey!==key){
+     vl.dataset.sunKey=key
+     const dx=50-sx,dy=50-sy
+     const f1x=(50+dx*.45).toFixed(1),f1y=(50+dy*.45).toFixed(1)
+     const f2x=(50+dx*.82).toFixed(1),f2y=(50+dy*.82).toFixed(1)
+     vl.style.display='block'
+     vl.style.opacity=String(clamp(.72-Math.hypot(sv.x,sv.y)*.22,.08,.72))
+     vl.style.background=
+      `radial-gradient(circle at ${sx}% ${sy}%,rgba(255,244,210,.55) 0%,rgba(255,208,132,.24) 14%,rgba(255,180,98,.09) 34%,rgba(0,0,0,0) 62%),`+
+      `radial-gradient(circle at ${f1x}% ${f1y}%,rgba(255,242,200,.24) 0%,rgba(255,212,130,.06) 2%,rgba(0,0,0,0) 4.8%),`+
+      `radial-gradient(circle at ${f2x}% ${f2y}%,rgba(235,250,210,.16) 0%,rgba(0,0,0,0) 3.8%)`
+    }
    }else{vl.style.display='none';vl.style.opacity='0'}
   }
  }
