@@ -176,3 +176,44 @@ function updateShadows(){
   else shadowPhase=0
   previousShadowScene=scene
 }
+
+
+// Keep the eye trajectory independent of the boot rig. The authored head bob,
+// idle breathing and roll are retained at 1% amplitude; the eye follows the
+// continuous stair grade rather than jumping from discrete tread to tread.
+const cameraShakeScale=.01
+function stableWalkView(state,x,d,dt,phase,stride,time,lookYaw,lookPitch,reverse){
+ const ground=height(x,d,false,true)+1.605
+ const heading=Math.atan2(course(d+4)-course(d),4)
+ const incline=Math.atan2(elevation(d+4,true)-elevation(d,true),4)
+ const reset=!Number.isFinite(state.eye)||Math.hypot(x-state.x,d-state.d)>1.7
+ const blend=1-Math.exp(-Math.max(0,dt)*14)
+ const angular=1-Math.exp(-Math.max(0,dt)*10)
+ if(reset){state.eye=ground;state.heading=heading;state.incline=incline}
+ else{
+  state.eye+=(ground-state.eye)*blend
+  const error=heading-state.heading
+  state.heading+=Math.atan2(Math.sin(error),Math.cos(error))*angular
+  state.incline+=(incline-state.incline)*angular
+ }
+ state.x=x;state.d=d
+ const sway=.034*Math.sin(phase)*stride*cameraShakeScale
+ const bob=(.026*Math.sin(phase*2)*stride+.004*Math.sin(time*2.7))*cameraShakeScale
+ const roll=.0045*stride*Math.sin(phase)*cameraShakeScale
+ return {x:x+sway,y:state.eye+bob,z:-d,
+  pitch:Math.max(-1.32,Math.min(1.17,-.14+state.incline*.62*(reverse?-1:1)+lookPitch)),
+  yaw:-state.heading-lookYaw+(reverse?Math.PI:0),roll}
+}
+// Clamp the proposed forward step before moving or rendering. Previously a
+// mandatory interaction rewound the player after the camera was placed,
+// causing repeated forward/backward movement while the stick was held.
+function limitTrailAdvance(from,target,stops){
+ if(target<=from)return target
+ let limit=target
+ for(const item of stops||[]){
+  if(item.used||!item.required)continue
+  const boundary=item.d-1.5
+  if(boundary>=from-1e-6)limit=Math.min(limit,Math.max(from,boundary))
+ }
+ return limit
+}

@@ -668,9 +668,9 @@ function prop(task,d){
   for(let j=0;j<9;j++)oval(p,j%2?0xd17b46:0x87361f,-.32-.07*j,2.77-.075*j,.096+.035*j,.114,.123,.105)
  }
 }
-let strideLevel=0
+let strideLevel=0,walkViewState={}
 function startWalk(e){
- $('reverseTrail').textContent='↶ Turn around';visual='trail';if(!prepare(e.theme))return;strideLevel=0;movePhase=0;dist=0;x=course(0);elapsed=0;lastStep=-1;near=false;mission.length=e.length
+ $('reverseTrail').textContent='↶ Turn around';visual='trail';if(!prepare(e.theme))return;strideLevel=0;walkViewState={};movePhase=0;dist=0;x=course(0);elapsed=0;lastStep=-1;near=false;mission.length=e.length
  $('chapter').textContent=titles[e.ch];$('task').textContent=e.who;$('hint').textContent=read(e.line);$('heat').hidden=!has(6)||game.ate
  $('cold').hidden=false;$('headlamp').hidden=false;$('mark').hidden=true
  lampOn=at===11&&!!(has(1)||game.battery);lampUI()
@@ -710,13 +710,13 @@ function update(dt){
  if(onTimer||expedition.breakTime||expedition.build||expedition.storm?.locked)moving=false
  if(moving){
   if(onSteps(dist))speed*=.78
-  let u=dt*speed/max(1,hypot(lr,forward)),target=clamp(dist+u*forward*(expedition.reverse?-1:1),0,e.length),sway=x-course(dist)+u*lr*(expedition.reverse?-1:1)
+  let u=dt*speed/max(1,hypot(lr,forward)),target=limitTrailAdvance(dist,clamp(dist+u*forward*(expedition.reverse?-1:1),0,e.length),expedition.stops),sway=x-course(dist)+u*lr*(expedition.reverse?-1:1)
   const oldX=x,oldD=dist
   const proposedX=course(target)+clamp(sway,-22,22)
   const resolved=moveSolid(x,-dist,proposedX,-target,.42)
   x=resolved.x;dist=clamp(-resolved.z,0,e.length)
   const travel=hypot(x-oldX,dist-oldD)
-  moving=travel>0
+  moving=travel>1e-4
   movePhase+=travel*4.2
   if(movePhase-lastStep>pi){lastStep+=pi;crunch()}
   let deep=abs(x-course(dist))>1.54
@@ -749,13 +749,11 @@ function update(dt){
  expedition.dog?.update(dt)
  e.actors.forEach((id,i)=>independentWalk(e,id,i,dt))
  strideLevel+=(Number(moving)-strideLevel)*(1-Math.exp(-dt*10))
- const turn=Math.atan2(course(dist+4)-course(dist),4)
- const climbAngle=Math.atan2(elevation(dist+4,true)-elevation(dist,true),4)
- const p=movePhase, sway=.034*sin(p)*strideLevel
- const eyeY=height(x,dist)+1.605+.026*sin(p*2)*strideLevel+.004*sin(clock*2.7)
+ const p=movePhase
+ const view=stableWalkView(walkViewState,x,dist,dt,p,strideLevel,clock,yaw,pitch,expedition.reverse)
  const walkFov=innerWidth<innerHeight?78:68;if(cam.fov!==walkFov){cam.fov=walkFov;cam.updateProjectionMatrix()}
- cam.position.set(x+sway,eyeY,-dist)
- cam.rotation.set(clamp(-.14+climbAngle*.62*(expedition.reverse?-1:1)+pitch,-1.32,1.17),-turn-yaw+(expedition.reverse?pi:0),.0045*strideLevel*sin(p),'YXZ')
+ cam.position.set(view.x,view.y,view.z)
+ cam.rotation.set(view.pitch,view.yaw,view.roll,'YXZ')
  swingPole(p,strideLevel)
  panorama();drawLight(false)
  if(loop){

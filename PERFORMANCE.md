@@ -68,3 +68,6 @@ Moving companions and visiting hikers now predict the player's trail lane, sampl
 
 ### Mobile scenery completeness
 Low retains a distinct textured trail and pasture shoulders, and keeps a sparse distant forest silhouette while still culling small ground cover. It uses two ground texture reads, no ground normal map or shadow-atlas sampling. Mountain tiles retain more radial samples and share normals along sector boundaries. Detached decoration batches are removed from the update loop. `node tests/scenery.cjs` checks distant forest retention, nearby cover, stale batches, and mountain tile seams.
+
+### Steady walking camera
+Head-bob, lateral sway, breathing and roll now use 1% of their previous amplitudes. The eye follows a smooth stair grade with frame-rate-independent damping rather than discrete stair heights. Required interactions clamp forward movement before drawing to avoid a repeated rewind at the stop. Character animation and walking pole motion are independent. `node tests/steady-camera.cjs` verifies these bounds, actual stair profiles at 30/60/120 updates per second, both directions, teleport reset and interaction-stop behavior.

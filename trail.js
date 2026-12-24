@@ -2,11 +2,11 @@ const T=THREE,V=T.Vector3,pi=Math.PI,{sin,cos,abs,min,max,hypot}=Math,clamp=(v,a
 let software=false,ren,scene,cam,mission,goal,dist,x,yaw,pitch,elapsed,step,lastStep,pack,warm,near,keys={},drag,joy=[0,0],seed,objects,animal,signal,noticeTime=0,active=false,fallback
 const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
 const course=d=>2.7*sin(d*.129+at)+1.15*sin(d*.23)
-function height(x,d,ground=false){
+function height(x,d,ground=false,continuous=false){
  const r=x-course(d),a=abs(r),edge=max(0,a-2.12)
  const step=onSteps(d)
  let floor=elevation(d,true)
- let center=step?elevation(d):floor
+ let center=step&&!continuous?elevation(d):floor
  if(ground){
   let recess=0
   for(const f of flights)recess=max(recess,smooth(f.start-.34,f.start+.16,d)*(1-smooth(f.end-.21,f.end+.15,d)))
