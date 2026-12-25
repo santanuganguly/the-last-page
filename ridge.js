@@ -40,6 +40,7 @@ function addForest(trees,snowfall){
  const keys=Object.keys(buckets)
  for(let [i,o] of trees.entries()){
   let {x:X,d,s}=o,y=height(X,d)-.28
+  if(siteClear(X,d,Math.min(2.8,s*.25)))continue
   const variant=(i*7+Math.floor(abs(X*3+d)))%keys.length
   const k=!snowfall&&identity.forest==='dense'&&i%3===0?'models/env/cedar.glb':!snowfall&&identity.forest==='pasture'&&i%3===0?'models/env/fir_sapling.glb':keys[variant]
   const h=max(3.6,s*(k.includes('sapling')?.72:k.includes('cedar')?.96:k.includes('birch')?.84:1.05))
@@ -54,7 +55,7 @@ function floorCover(){
  const ferns=[],bushes=[],stones=[]
  for(let i=0;i<Math.round((software?180:360)*trailIdentity(at,eventNow?.task).cover);i++){
   let d=random()*(mission.length+12),X=course(d)+(random()<.5?-1:1)*(2.25+random()*5.8)
-  if(at===4&&X>1.5&&d>5&&d<24)continue
+  if(at===4&&X>1.5&&d>5&&d<24||siteClear(X,d,.35))continue
   if(at>7&&random()<.55)continue
   let y=height(X,d)-.03
   const r=random()
@@ -158,8 +159,9 @@ function lodges(){
  }
  if(at===4){
   // Real textured Himalayan timber mountain lodge replacing primitive boxes
-  M3D.placeModel(scene,'models/env/house_wood_ob.glb',{
-   groundFoundation:true,name:'ManebhanjanLodge',x:6.2,y:height(6.2,12.8),z:-12.8,height:6.4,rotY:-.48,sink:.45
+  const lodge=houseSite('ManebhanjanLodge')
+  if(lodge)M3D.placeModel(scene,'models/env/house_wood_ob.glb',{
+   groundFoundation:true,name:lodge.name,x:lodge.x,y:lodge.y+.035,z:-lodge.d,height:lodge.h,rotY:lodge.angle,sink:0
   })
   // Removed the unoccupied bench beside the lodge.
   M3D.placeModel(scene,'models/props/barrel.glb',{x:4.4,y:height(4.4,9.2),z:-9.2,height:.88,prop:true})

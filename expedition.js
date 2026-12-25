@@ -25,18 +25,21 @@ function villager(parent,id,x,z,coat){
 }
 function shop(d,label,offset,index){
  const h=trailGroup('Tea house',d,offset)
+ const stall=houseSite('Stall'+index),homeSite=houseSite('ShopHouse'+index)
  h.rotation.y=-.58
-
- // Real textured market stall + mountain house set safely off the stair/trail corridor
- M3D.placeModel(h,'models/env/market_winter.glb',{
-  groundFoundation:true,name:'Stall'+index,x:.55,y:0,z:.15,height:2.95,rotY:index===1?.16:-.06,sink:.38,doubleSide:true
- })
- const wx=h.position.x+4.1*Math.cos(h.rotation.y)+(-4.8)*Math.sin(h.rotation.y)
- const wz=h.position.z-4.1*Math.sin(h.rotation.y)+(-4.8)*Math.cos(h.rotation.y)
- const sy=height(wx,-wz)-h.position.y
- M3D.placeModel(h,index===0?'models/env/house_stone.glb':'models/env/house_mountain.glb',{
-  groundFoundation:true,name:'ShopHouse'+index,x:4.1,y:sy,z:-4.8,height:4.4,rotY:-.22,sink:.65,doubleSide:true
- })
+ if(stall){
+  const c=cos(h.rotation.y),s=sin(h.rotation.y)
+  h.position.set(stall.x-.55*c-.15*s,stall.y+.035,-stall.d+.55*s-.15*c)
+  M3D.placeModel(h,'models/env/market_winter.glb',{
+   groundFoundation:true,name:stall.name,x:.55,y:0,z:.15,height:stall.h,rotY:stall.angle-h.rotation.y,sink:0,doubleSide:true
+  })
+ }
+ if(homeSite){
+  const g=joint(decoration,homeSite.name,homeSite.x,homeSite.y+.035,-homeSite.d)
+  M3D.placeModel(g,'models/env/'+homeSite.model+'.glb',{
+   groundFoundation:true,name:homeSite.name,height:homeSite.h,rotY:homeSite.angle,sink:0,doubleSide:true
+  })
+ }
  M3D.placeModel(h,'models/props/barrel.glb',{x:-1.1,y:0,z:.82,height:.84,prop:true,sink:.18})
  M3D.placeModel(h,'models/props/crate.glb',{x:1.95,y:0,z:.95,height:.54,rotY:.4,prop:true,sink:.18})
  M3D.placeModel(h,'models/props/kettle.glb',{x:.82,y:.84,z:.82,height:.28,prop:true})
@@ -63,7 +66,7 @@ function grassland(){
  const rand=()=>((seed5=Math.imul(seed5,1664525)+1013904223>>>0)/4294967296)
  for(let i=0;i<(software?180:360);i++){
   let d=rand()*62,r=(rand()<.56?-1:1)*(2.15+rand()**1.5*10),X=course(d)+r
-  if(at===8&&r>0&&d<24)continue
+  if(at===8&&r>0&&d<24||siteClear(X,d,.35))continue
   let Y=height(X,d)-.03
   if(rand()<.68)ferns.push({x:X,y:Y,z:-d,scale:.16+.16*rand(),rotY:rand()*6.28})
   else bushes.push({x:X,y:Y,z:-d,scale:.42+.52*rand(),rotY:rand()*6.28})
@@ -72,30 +75,132 @@ function grassland(){
  M3D.scatterInstanced(decoration,'models/env/bush_0ad.glb',bushes,{foliage:true,tint:0x88b060,castShadow:true})
  expedition.wind={value:0}
 }
+// A small, coherent four-season tunnel tent. The groundsheet, hoops,
+// flysheet and guys are built from one set of measured dimensions.
+const campShape={w:1.10,l:1.36,top:1.48,hem:.10}
+function campArch(u,z,bulge=0){
+ const {w,top,hem}=campShape
+ return [-w*cos(u),hem+(top-hem)*Math.pow(max(0,sin(u)),.88)+bulge*sin(u),z]
+}
+function campCloth(steps=18,rows=20){
+ const pos=[],indices=[],colors=[],uv=[]
+ for(let j=0;j<=rows;j++)for(let k=0;k<=steps;k++){
+  const z=-campShape.l+2*campShape.l*j/rows,u=pi*k/steps
+  const fold=.028*sin(pi*j/rows)*sin(4*u)*sin(u)
+  const p=campArch(u,z,fold)
+  pos.push(...p);uv.push(k/steps,j/rows)
+  const tone=.83+.16*sin(u)+.045*cos(j*1.9+k*.78)
+  colors.push(tone,tone*.96,tone*.86)
+  if(j<rows&&k<steps){const i=j*(steps+1)+k;indices.push(i,i+steps+1,i+1,i+1,i+steps+1,i+steps+2)}
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingSphere()
+ return {geo,steps,rows}
+}
+function campPanel(z,front=false){
+ const pos=[0,campShape.hem,z],indices=[],steps=22
+ for(let i=0;i<=steps;i++)pos.push(...campArch(i*pi/steps,z))
+ for(let i=0;i<steps;i++)indices.push(0,i+1,i+2)
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(indices);geo.computeVertexNormals()
+ const mat=new T.MeshStandardMaterial({color:front?0x9e5626:0x6e4935,side:T.DoubleSide,roughness:.91})
+ return new T.Mesh(geo,mat)
+}
+function campWorld(site,p){return site.t.localToWorld(new V(...p))}
 function tentSite(d=9.2){
- const t=trailGroup('Camp',d,0)
- const pieces=[]
- for(let i=0;i<4;i++)pieces.push(joint(t,'Pitch '+i))
- block3(pieces[0],0x2b3640,0,.04,0,2.35,.06,2.55)
- // Poles stage (simple visible curved arches before full tent model unfurls)
- for(let sign of [-1,1]){
-  let pts=[]
-  for(let i=0;i<=12;i++){let u=i*pi/12;pts.push([1.05*cos(u),.09+1.36*sin(u),sign*1.05*cos(u)])}
-  cord(pieces[1],0xf7bd66,pts,.025)
+ const t=trailGroup('Camp',d,0),{w,l,top,hem}=campShape
+ // Place the floor on a level, low stone/earth pad, including on snow.
+ let level=-Infinity
+ for(const X of [-w-.15,0,w+.15])for(const Z of [-l-.15,0,l+.15])
+  level=max(level,height(t.position.x+X,d-Z,true))
+ t.position.y=level+.035
+ const pieces=Array.from({length:4},(_,i)=>joint(t,'Pitch '+i))
+ const ground=block3(pieces[0],new T.MeshStandardMaterial({color:0x293239,roughness:.94}),0,.025,0,2*w+.10,.05,2*l+.10)
+ const roll=cyl(pieces[0],0x3c454b,0,.08,-l,.075,2*w+.10);roll.rotation.z=pi/2
+ // Level top and buried sides support the floor rather than floating.
+ const pad=joint(pieces[0],'Camp pad'),verts=[],uv=[],idx=[]
+ const rim=[[-w-.14,-l-.14],[w+.14,-l-.14],[w+.14,l+.14],[-w-.14,l+.14]]
+ for(let i=0;i<4;i++){
+  const a=rim[i],b=rim[(i+1)%4],start=verts.length/3
+  for(let j=0;j<=6;j++){
+   const f=j/6,X=a[0]+(b[0]-a[0])*f,Z=a[1]+(b[1]-a[1])*f
+   verts.push(X,-.012,Z,X,min(-.07,height(t.position.x+X,d-Z,true)-t.position.y-.09),Z)
+   uv.push(f*3,1,f*3,0)
+   if(j<6){const k=start+j*2;idx.push(k,k+2,k+1,k+2,k+3,k+1)}
+  }
  }
- // Real textured expedition ridge tent replacing procedural curved sheet
- M3D.placeModel(pieces[2],'models/props/tent_ridge.glb',{
-  name:'RidgeTent',x:0,y:0,z:0,height:1.68,rotY:0,sink:.02,prop:true,emissive:0x4a2208,emissiveIntensity:.18
- })
- for(let sign of [-1,1])for(let k of [-1,1]){
-  cord(pieces[3],0xf4d598,[[sign*.85,.6,k*.95],[sign*1.65,.05,k*1.45]],.011)
-  cyl(pieces[3],0xbca288,sign*1.65,.08,k*1.45,.025,.18)
+ const padGeo=new T.BufferGeometry()
+ padGeo.setAttribute('position',new T.Float32BufferAttribute(verts,3));padGeo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));padGeo.setIndex(idx);padGeo.computeVertexNormals()
+ const padMesh=new T.Mesh(padGeo,new T.MeshLambertMaterial({color:0x696969,map:rockMap,side:T.DoubleSide}));pad.add(padMesh)
+ const cap=new T.Mesh(new T.PlaneGeometry(2*w+.28,2*l+.28),new T.MeshLambertMaterial({color:0x696969,map:rockMap}))
+ cap.rotation.x=-pi/2;cap.position.y=-.012;cap.receiveShadow=true;pad.add(cap)
+ const hoops=[]
+ for(const z of [-l+.06,0,l-.06]){
+  const group=joint(pieces[1],'Tent hoop',0,hem,z)
+  const points=Array.from({length:17},(_,j)=>{const p=campArch(pi*j/16,0);p[1]-=hem;return p})
+  cord(group,0xbdad83,points,.018);hoops.push(group)
  }
+ const {geo,steps,rows}=campCloth(),fabric=new T.Mesh(geo,new T.MeshStandardMaterial({
+  color:0xd4974e,vertexColors:true,side:T.DoubleSide,roughness:.88,metalness:0
+ }))
+ fabric.name='Weatherproof flysheet';fabric.castShadow=true;fabric.receiveShadow=true;pieces[2].add(fabric)
+ const rear=campPanel(-l-.008),front=campPanel(l+.008,true);pieces[2].add(rear,front)
+ const seamGroup=joint(pieces[2],'Seams and entrance')
+ for(const z of [-l,0,l]){
+  const coords=Array.from({length:17},(_,j)=>campArch(pi*j/16,z,0.015))
+  cord(seamGroup,0x6d5038,coords,.012)
+ }
+ // Arched two-panel zipped entrance, with contrasting dark weather skirt.
+ const zipper=[]
+ for(let j=0;j<=20;j++){const u=pi*j/20;zipper.push([-.69*cos(u),.10+1.08*sin(u),l+.022])}
+ cord(seamGroup,0x382f28,zipper,.018)
+ cord(seamGroup,0x473a2e,[[0,.11,l+.025],[0,1.16,l+.025]],.011)
+ const fabricRoll=cyl(pieces[2],0xc49450,0,top+.04,-l,.075,1.60);fabricRoll.rotation.z=pi/2
+ const guys=[]
+ for(const sign of [-1,1])for(const zsign of [-1,1]){
+  const ax=sign*.92,az=zsign*(l-.06),X=sign*1.72,Z=zsign*(l+.65)
+  const groundY=height(t.position.x+X,d-Z,true)-t.position.y
+  const attach=[ax,.10+(top-.10)*Math.pow(Math.sqrt(1-(ax/w)**2),.88),az]
+  const topPeg=[X,groundY+.095,Z]
+  const g=joint(pieces[3],'Anchored guy line')
+  cord(g,0xcfc2a1,[attach,topPeg],.010)
+  const peg=cyl(g,0x77736d,X,groundY+.075,Z,.018,.25);peg.rotation.z=sign*.16
+  guys.push({g,peg,at:attach,stake:topPeg,groundY})
+ }
+ const light=new T.PointLight(0xff9a44,0,7.5,1.4)
+ light.position.set(0,.70,l+.20);t.add(light)
+ lantern(pieces[3],0,.08,l+.32)
+ trailPhysics.add(boxCollider(t.position.x,t.position.z,w,l,0,pieces[2]))
+ const site={pieces,l:light,t,ground,roll,pad,hoops,fabric,steps,rows,front,rear,seamGroup,fabricRoll,guys}
  pieces.forEach(g=>g.visible=false)
- const l=new T.PointLight(0xff9a44,0,7.5,1.4)
- l.position.set(0,.85,1.55);t.add(l)
- lantern(pieces[3],0,.08,1.52)
- return {pieces,l,t}
+ return site
+}
+function pitchTentPart(site,i,f){
+ const {w,l,top}=campShape
+ f=clamp(f,0,1)
+ if(i===0){
+  site.ground.scale.z=(2*l+.10)*max(.015,f)
+  site.ground.position.z=-l+(l*f)
+  site.roll.position.z=-l+2*l*f;site.roll.visible=f<.99
+  site.pad.visible=true
+ }else if(i===1){
+  // Raise each already-bent hoop around its own ground crossbar.
+  site.hoops.forEach((g,j)=>{g.rotation.x=-(1-smooth(j*.10,.73+j*.10,f))*pi/2})
+ }else if(i===2){
+  const count=Math.max(0,Math.min(site.rows,Math.floor(site.rows*f)))
+  site.fabric.geometry.setDrawRange(0,count*site.steps*6)
+  site.fabricRoll.position.z=-l+2*l*f
+  site.fabricRoll.visible=f<.995;site.rear.visible=f>.12;site.front.visible=f>.965
+  site.seamGroup.visible=f>.965
+ }else if(i===3){
+  site.guys.forEach((g,j)=>{g.g.visible=j===3||f>=(j+1)*.22;if(j===3)g.peg.position.y=g.groundY+.075+.12*(1-f)})
+  site.l.intensity=smooth(.76,1,f)*3.3
+ }
+}
+function completeTent(site){
+ site.pieces.forEach((g,i)=>{g.visible=true;pitchTentPart(site,i,1)})
+ site.l.intensity=3.8
 }
 function buildExpedition(e){
  window.shopRadios=[]
@@ -139,8 +244,9 @@ function buildExpedition(e){
   e.task==='jaubari'?['Jaubari farmstead','models/env/farmstead_himalaya.glb',34,7.8,3.8]:
   e.task==='packs'?['Meghma timber lodge','models/env/house_timber.glb',37,7.4,4.1]:null
  if(landmark){
-  const [name,url,d,offset,h]=landmark,g=trailGroup(name,d,offset)
-  M3D.placeModel(g,url,{name,height:h,rotY:-.48,sink:.27,groundFoundation:true})
+  const [name,url,d,offset,h]=landmark,plot=houseSite(name),g=trailGroup(name,d,offset)
+  if(plot)g.position.set(plot.x,plot.y+.035,-plot.d)
+  M3D.placeModel(g,url,{name,height:h,rotY:-.48,sink:0,groundFoundation:true})
  }
  if(at===6){
   valley()
@@ -181,7 +287,7 @@ function buildExpedition(e){
  if(e.task==='wood'){
   grove();lampOn=true;lampUI()
   const pitched=tentSite(43.6)
-  pitched.pieces.forEach(o=>o.visible=true);pitched.l.intensity=3.8
+  completeTent(pitched)
   markers.forEach(o=>o.tag.parent.visible=false)
   for(let i=0;i<4;i++){
    const d=[5,14,24,34][i],wood=trailGroup('Supply cache',d,(i%2?1:-1)*.91)

@@ -2,7 +2,7 @@ const T=THREE,V=T.Vector3,pi=Math.PI,{sin,cos,abs,min,max,hypot}=Math,clamp=(v,a
 let software=false,ren,scene,cam,mission,goal,dist,x,yaw,pitch,elapsed,step,lastStep,pack,warm,near,keys={},drag,joy=[0,0],seed,objects,animal,signal,noticeTime=0,active=false,fallback
 const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
 const course=d=>2.7*sin(d*.129+at)+1.15*sin(d*.23)
-function height(x,d,ground=false,continuous=false){
+function height(x,d,ground=false,continuous=false,natural=false){
  const r=x-course(d),a=abs(r),edge=max(0,a-2.12)
  const step=onSteps(d)
  let floor=elevation(d,true)
@@ -28,7 +28,85 @@ function height(x,d,ground=false,continuous=false){
   const terrace=clamp((x-1.18)*1.16,0,1)*clamp((8-abs(d-12))/2.8,0,1)
   y+=(1.76-y)*terrace
  }
+ if(!natural&&housePlots.length&&a>1.85){
+  let weight=0,level=y
+  for(const site of housePlots){
+   const dx=x-site.x,dd=d-site.d
+   if(abs(dx)>site.rx+1.7||abs(dd)>site.rz+1.7)continue
+   const lx=dx*site.c+dd*site.s,lz=dx*site.s-dd*site.c
+   const outside=max(abs(lx)-site.hx-.67,abs(lz)-site.hz-.67)
+   const blend=(1-smooth(0,1.55,outside))*smooth(1.85,2.45,a)
+   if(blend>weight){weight=blend;level=site.y}
+  }
+  y+=(level-y)*weight
+ }
  return y
+}
+// Conservative projected footprint ratios measured from the actual GLBs.
+// One world-space plot is used by terrain, building placement and vegetation.
+const houseRatios={
+ house_wood_ob:[1.295,1.349],market_winter:[1.458,1.500],
+ house_mountain:[.866,1.022],house_himalaya:[1.503,1.415],
+ house_stone:[.799,.870],house_timber:[1.044,1.025],
+ farmstead_himalaya:[1.413,1.476]
+}
+let housePlots=[]
+function houseSite(name){return housePlots.find(site=>site.name===name)}
+function siteClear(X,d,extra=0){
+ return housePlots.some(site=>{
+  const dx=X-site.x,dd=d-site.d
+  if(abs(dx)>site.rx+extra||abs(dd)>site.rz+extra)return false
+  return abs(dx*site.c+dd*site.s)<site.hx+extra&&abs(dx*site.s-dd*site.c)<site.hz+extra
+ })
+}
+function reserveHouseSite(name,model,X,d,h,angle){
+ const [w,depth]=houseRatios[model],hx=w*h*.5,hz=depth*h*.5,c=cos(angle),s=sin(angle)
+ const rx=abs(c)*hx+abs(s)*hz,rz=abs(s)*hx+abs(c)*hz
+ // Keep roofs, walls, and terrace transitions outside the walking corridor.
+ let edge=-Infinity
+ for(let t=d-rz-1;t<=d+rz+1;t+=.30)edge=max(edge,course(t))
+ X=max(X,edge+2.65+rx)
+ // Separate neighboring buildings; rear houses can sit on the same slope
+ // without the wall or roof of one cutting through another.
+ for(let i=0;i<housePlots.length+2;i++){
+  const overlap=housePlots.find(p=>abs(d-p.d)<rz+p.rz+.8&&abs(X-p.x)<rx+p.rx+.8)
+  if(!overlap)break
+  X=overlap.x+overlap.rx+rx+.9
+ }
+ // If a very wide lodge would exceed the terrain's 50m width, move it
+ // farther along the ridge instead of beyond the ground mesh.
+ if(X+rx+1.15>25){
+  const oldD=d
+  for(let n=1;n<=24;n++){
+   d=oldD+(n%2?1:-1)*Math.ceil(n/2)*2.6
+   if(d<3||d>66)continue
+   edge=-Infinity
+   for(let t=d-rz-1;t<=d+rz+1;t+=.30)edge=max(edge,course(t))
+   X=edge+2.65+rx
+   if(X+rx+1.15<=25&&!housePlots.some(p=>abs(d-p.d)<rz+p.rz+.8&&abs(X-p.x)<rx+p.rx+.8))break
+  }
+ }
+ const site={name,model,x:X,d,h,angle,hx,hz,rx,rz,c,s,y:height(X,d,true,true,true)}
+ housePlots.push(site);return site
+}
+function planHouseSites(theme,task){
+ housePlots=[]
+ if(theme===4||theme===8){
+  for(let i=0;i<2;i++){
+   const d=i?21:8,off=i?4.05:theme===4?3.9:3.65
+   const stall=reserveHouseSite('Stall'+i,'market_winter',course(d)+off+.55,d,2.95,-.58+(i?.16:-.06))
+   reserveHouseSite('ShopHouse'+i,i?'house_mountain':'house_stone',stall.x+5.4,stall.d+3.7,4.4,-.8)
+  }
+ }
+ if(theme===4)reserveHouseSite('ManebhanjanLodge','house_wood_ob',18.5,13.8,4.8,-.48)
+ if(task==='wheel')reserveHouseSite('Chitrey stone building','house_stone',course(22)+6.7,22,3.6,-.48)
+ if(task==='jaubari')reserveHouseSite('Jaubari farmstead','farmstead_himalaya',course(34)+7.8,34,3.8,-.48)
+ if(task==='packs')reserveHouseSite('Meghma timber lodge','house_timber',course(37)+7.4,37,4.1,-.48)
+ if(task==='tonglu')for(let i=0;i<3;i++){
+  const d=34+i*9,model=['house_himalaya','house_mountain','house_stone'][i]
+  reserveHouseSite('RidgeLodge'+i,model,course(d)+6,d,4.6+i*.4,-pi/2+.2*(i-1))
+ }
+ return housePlots
 }
 const load=new T.TextureLoader()
 function texture(f,normal=false){
@@ -144,7 +222,7 @@ function initScene(){
  let plane=new T.PlaneGeometry(50,110,cols,rows),p=plane.attributes.position,colors=[],uv=plane.attributes.uv
  for(let i=0;i<p.count;i++){
  let X=p.getX(i),d=p.getY(i)+45,R=X-course(d),y=height(X,d,true)
- if(!greenTrail()){
+ if(!greenTrail()&&!siteClear(X,d,.65)){
   const edge=abs(R)-(1.11+.12*sin(d*.79)+.065*sin(d*2.13))
   const drift=Math.exp(-Math.pow((edge-.48)/.58,2))*(.075+.055*sin(d*.71+R)+.03*cos(d*1.83))
   y+=max(0,drift)*smooth(.02,.36,edge)
@@ -211,6 +289,7 @@ function initScene(){
 }
 function buildTrail(theme,length){
  at=theme;grade(theme);mission={length,side:0};seed=theme*611;dist=pitch=yaw=0;x=course(0);objects=[]
+ planHouseSites(theme,eventNow?.task)
  const identity=trailIdentity(theme,eventNow?.task)
  for(let i=0;i<Math.round((software?70:104)*(identity.forest==='dense'?1.20:identity.forest==='pasture'?.75:1));i++){
  let d=random()*(mission.length+23)-6,sign=random()<.54?1:-1,X=course(d)+sign*(3.9+random()*10)
@@ -231,6 +310,7 @@ function buildTrail(theme,length){
  let X=course(d)+(random()<.5?-1:1)*((at>=11)?.58:1.65)
  if(![6,8,14].includes(at)&&!onSteps(d))objects.push({n:4,x:course(d)+(X>course(d)?1:-1)*2.49,d,s:.54,block:true})
  }
+ objects=objects.filter(o=>!siteClear(o.x,o.d,o.n===3?Math.min(2.5,o.s*.24):Math.max(.65,o.s*.8)))
  obstacles.cells.clear()
  for(const o of objects)obstacles.add(o,o.x,-o.d)
  initScene();resize()

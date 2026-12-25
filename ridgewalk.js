@@ -275,8 +275,6 @@ function winterTrail(e,v){
  if(ridge||e.task==='packs'&&Math.random()<.35){
   const atD=23+Math.random()*6,site=tentSite(atD+3.6)
   site.t.visible=false
-  site.t.position.y+=.14
-  oval(site.t,0xe6eff9,0,-.25,0,2.3,.28,2.25)
   v.storm={atD,site,step:0,wait:6,power:0}
  }
  if(greenTrail())return
@@ -328,9 +326,10 @@ function winterTrail(e,v){
  const wires=[]
  const lodgeModels=['models/env/house_himalaya.glb','models/env/house_mountain.glb','models/env/house_stone.glb']
  for(let i=0;i<3;i++){
-  const d=34+i*9,g=trailGroup('Ridge lodge',d,6)
+  const d=34+i*9,g=trailGroup('Ridge lodge',d,6),plot=houseSite('RidgeLodge'+i)
+  if(plot)g.position.set(plot.x,plot.y+.035,-plot.d)
   M3D.placeModel(g,lodgeModels[i%3],{
-   groundFoundation:true,name:'RidgeLodge'+i,x:0,y:0,z:0,height:4.6+i*.4,rotY:-pi/2+.2*(i-1),sink:.14
+   groundFoundation:true,name:'RidgeLodge'+i,x:0,y:0,z:0,height:4.6+i*.4,rotY:-pi/2+.2*(i-1),sink:0
   })
   const wl=new T.PointLight(0xffb45c,6,9,1.5);wl.position.set(-2.5,2.2,0);g.add(wl)
   const pole=trailGroup('Power line',d,2.75)

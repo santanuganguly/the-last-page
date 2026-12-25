@@ -99,6 +99,80 @@ function makeMorphDriver(meshes){
  }
 }
 
+// Solve the rendered Rocketbox skeleton, not the legacy guide nodes.
+// Foot/hand targets are in world metres and bounded by the actual bones.
+function solveCampChain(upper,lower,end,target,pole){
+ if(!upper?.parent||!lower?.parent||!end)return false
+ const a=upper.getWorldPosition(new V()),b=lower.getWorldPosition(new V()),c=end.getWorldPosition(new V())
+ const l1=a.distanceTo(b),l2=b.distanceTo(c)
+ if(l1<.025||l2<.025)return false
+ const dir=target.clone().sub(a),d=clamp(dir.length(),abs(l1-l2)+.005,l1+l2-.005)
+ if(dir.lengthSq()<1e-8)return false
+ dir.normalize()
+ const bend=pole.clone().addScaledVector(dir,-pole.dot(dir))
+ if(bend.lengthSq()<1e-7)bend.set(0,0,1).addScaledVector(dir,-dir.z)
+ if(bend.lengthSq()<1e-7)bend.set(1,0,0)
+ bend.normalize()
+ const projection=(l1*l1+d*d-l2*l2)/(2*d)
+ const knee=a.clone().addScaledVector(dir,projection).addScaledVector(bend,Math.sqrt(max(0,l1*l1-projection*projection)))
+ const reachable=a.clone().addScaledVector(dir,d)
+ const align=(bone,from,to)=>{
+  if(from.lengthSq()<1e-8||to.lengthSq()<1e-8)return
+  const rotation=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize())
+  const q=bone.getWorldQuaternion(new T.Quaternion())
+  bone.quaternion.copy(bone.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(rotation.multiply(q)))
+  bone.updateMatrixWorld(true)
+ }
+ align(upper,b.clone().sub(a),knee.clone().sub(a))
+ const joint=lower.getWorldPosition(new V()),tip=end.getWorldPosition(new V())
+ align(lower,tip.sub(joint),reachable.sub(joint))
+ return true
+}
+function restoreCampRig(saved){
+ if(!saved)return
+ for(const [bone,position,rotation] of saved){bone.position.copy(position);bone.quaternion.copy(rotation)}
+}
+function applyCampRig(root,bones,plan,armSolver){
+ const pelvis=bones['Bip01 Pelvis'],chest=bones['Bip01 Spine1']||bones['Bip01 Spine2']
+ if(!pelvis?.parent||!chest?.parent)return null
+ const changed=[pelvis,chest]
+ const feet=[]
+ root.updateMatrixWorld(true)
+ for(const side of ['R','L']){
+  const thigh=bones['Bip01 '+side+' Thigh'],calf=bones['Bip01 '+side+' Calf'],foot=bones['Bip01 '+side+' Foot']
+  if(thigh&&calf&&foot){feet.push({thigh,calf,foot,target:foot.getWorldPosition(new V()),rotation:foot.getWorldQuaternion(new T.Quaternion())});changed.push(thigh,calf,foot)}
+  for(const node of ['UpperArm','Forearm','Hand'])if(bones['Bip01 '+side+' '+node])changed.push(bones['Bip01 '+side+' '+node])
+ }
+ const saved=changed.map(bone=>[bone,bone.position.clone(),bone.quaternion.clone()])
+ const crouch=clamp(plan.crouch,0,1),lean=clamp(plan.lean||0,0,.96)
+ const forward=new V(0,0,1).transformDirection(root.matrixWorld),right=new V(1,0,0).transformDirection(root.matrixWorld)
+ const hip=pelvis.getWorldPosition(new V()).addScaledVector(forward,-.075*crouch)
+ hip.y-=(plan.drop??.39)*crouch
+ pelvis.position.copy(pelvis.parent.worldToLocal(hip));pelvis.updateMatrixWorld(true)
+ const rotation=new T.Quaternion().setFromAxisAngle(right,lean).multiply(chest.getWorldQuaternion(new T.Quaternion()))
+ chest.quaternion.copy(chest.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(rotation))
+ chest.updateMatrixWorld(true)
+ for(const [i,f] of feet.entries()){
+  if(plan.moveDir&&plan.travel>.06){
+   const phase=(plan.phase||0)+i*pi
+   f.target.addScaledVector(plan.moveDir,.12*sin(phase))
+   f.target.y+=.065*max(0,cos(phase))
+  }
+  if(solveCampChain(f.thigh,f.calf,f.foot,f.target,forward)){
+   f.foot.quaternion.copy(f.foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(f.rotation))
+   f.foot.updateMatrixWorld(true)
+  }
+ }
+ const reach=clamp(plan.reach??1,0,1)
+ // The wrists and fingers still follow the real mesh after IK. Use the
+ // actual prop coordinates, transformed back to the actor's root.
+ for(const side of ['R','L']){
+  const target=side==='R'?plan.right:plan.left
+  if(target)armSolver(side,root.worldToLocal(target.clone()),new V(side==='R'?-.8:.8,-.5,.15),reach)
+ }
+ root.updateMatrixWorld(true)
+ return saved
+}
 function human(id,role=names[id],lazy=false){
  const look=portraits[role]||portraits[names[id]]||portraits.Arjun
  const root=new T.Group()
@@ -144,7 +218,7 @@ function human(id,role=names[id],lazy=false){
  let mixer=null,actions={},activeAction=null,activeName='',bones={},morphDriver=()=>{}
  let posed=null,walkPhase=0
  let avatarReady=false,lastUpdateMs=-1,curStride=0,curSitting=false,movingState=false
- let requestedAction=null,headTargetYaw=0,headTargetPitch=0,waveAge=0
+ let requestedAction=null,headTargetYaw=0,headTargetPitch=0,waveAge=0,campPlan=null,campSaved=null
  let gripState={poleSide:0,polePhase:0,poleWalk:0,kettle:false,pour:0,broom:false,sweep:0,lantern:role==='Pemba',suppress:false,breakMode:null,breakU:0,breakTarget:null}
  const qTmp=new T.Quaternion(),qWorld=new T.Quaternion(),qInv=new T.Quaternion(),qCurl=new T.Quaternion(),qParInv=new T.Quaternion()
  const ikGoal=new V(),ikHint=new V()
@@ -413,6 +487,7 @@ function human(id,role=names[id],lazy=false){
   if(lastUpdateMs>=0&&nowMs-lastUpdateMs<6){
    return
   }
+  if(campSaved){restoreCampRig(campSaved);campSaved=null}
   const maxStep=typeof budget==='function'?Math.max(.06,1/budget().hz):.06
   const dt=forceDt!=null?clamp(forceDt,0,maxStep):lastUpdateMs<0?.016:clamp((nowMs-lastUpdateMs)/1000,0,maxStep)
   lastUpdateMs=nowMs
@@ -427,7 +502,8 @@ function human(id,role=names[id],lazy=false){
   // so the right hand stays planted on the pole while we procedurally wave with the FREE LEFT hand!
   const leftHandWave=act==='wave'&&!!gripState.poleSide&&!gripState.suppress&&!curSitting
   let clip='idle',rate=1,fade=.32
-  if(curSitting||act==='sit'){
+  if(campPlan){clip='idle';fade=.10}
+  else if(curSitting||act==='sit'){
    clip='sit_chair_idle';fade=.4
   }else if(gripState.breakMode){
    // Keep torso stable in idle so our crisp 3s procedural break IK hits exact mouth/phone/watch/dog/flower!
@@ -655,6 +731,10 @@ function human(id,role=names[id],lazy=false){
   }catch(_e){
    console.warn('Grip IK error on',role,_e)
   }
+  if(campPlan){
+   campSaved=applyCampRig(root,bones,campPlan,solveArmIK)
+   curlFingers('R',.72);curlFingers('L',.57)
+  }
   syncAttachedNodes()
  }
 
@@ -665,6 +745,10 @@ function human(id,role=names[id],lazy=false){
   setAction(name){
    if(name!=='wave'&&requestedAction==='wave')waveAge=0
    requestedAction=name
+  },
+  setCampPose(plan){
+   campPlan=plan
+   if(!plan&&campSaved){restoreCampRig(campSaved);campSaved=null;root.updateMatrixWorld(true)}
   },
   setGrip(patch){
    if(patch===null){gripState.suppress=true;return}

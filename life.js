@@ -132,87 +132,88 @@ function setupCamp(site,i){
  p.visible=true;p.getObjectByName('Harness').visible=p.getObjectByName('Pack').visible=false
  p.userData?.setGrip?.(null)
  const wrist=p.getObjectByName('WristR')
- const hammer=joint(wrist,'Peg hammer',.015,-.11,.034)
- hammer.rotation.x=-1.56
- cyl(hammer,0x91552c,0,.09,0,.022,.37)
- cyl(hammer,0x384351,0,.246,0,.052,.19).rotation.z=pi/2
+ const hammer=joint(wrist,'Peg hammer',0,0,0)
+ cyl(hammer,0x91552c,0,.088,0,.022,.35)
+ cyl(hammer,0x384351,0,.25,0,.049,.18).rotation.z=pi/2
  hammer.visible=i===3
  expedition.build={site,i,t:0,hammer,hit:-1}
- site.pieces[i].visible=true
+ site.pieces[i].visible=true;pitchTentPart(site,i,0)
  crunch()
 }
 function restBuilder(){
  if(!expedition?.build)return
  const p=party[0]
- expedition.build.hammer.removeFromParent()
+ p.userData?.setCampPose?.(null)
+ const hammer=expedition.build.hammer
+ hammer.removeFromParent();M3D.safeDispose(hammer)
  p.visible=false;p.getObjectByName('Harness').visible=p.getObjectByName('Pack').visible=true
- p.rig.limbs.forEach(({arm,elbow})=>{arm.rotation.set(0,0,0);elbow.rotation.set(0,0,0)})
  expedition.build=null
 }
-function reachHand(actor,limb,target){
- const {arm,elbow,s,hand}=limb
- const dir=actor.rig.torso.worldToLocal(target.clone()).sub(arm.position)
- const len=clamp(dir.length(),.15,.66)
- dir.normalize()
- const side=new V(s,-.8,.06)
- side.addScaledVector(dir,-side.dot(dir)).normalize()
- const upper=.317,lower=.351
- const proj=(len*len+upper*upper-lower*lower)/(2*len)
- const bend=dir.clone().multiplyScalar(proj).addScaledVector(side,Math.sqrt(max(0,upper*upper-proj*proj)))
- const axis=new V(0,-1,0)
- arm.quaternion.setFromUnitVectors(axis,bend.clone().normalize())
- elbow.quaternion.setFromUnitVectors(axis,dir.multiplyScalar(len).sub(bend).normalize().applyQuaternion(arm.quaternion.clone().invert()))
- hand(.12,0,0,false)
+function campActionPose(site,i,f,u){
+ const {w,l,top}=campShape,z=-l+2*l*f
+ let origin,heading,crouch,lean,right,left,drop=.39
+ const world=p=>campWorld(site,p)
+ if(i===0){
+  // Move with the rolled edge of the groundsheet at the side, not through it.
+  origin=world([w+.28,0,z]);heading=-pi/2;crouch=1;lean=.91;drop=.60
+  right=world([w-.03,.13,z-.15]);left=world([w-.03,.13,z+.15])
+ }else if(i===1){
+  const hoop=site.hoops[2],a=campArch(pi/2+.25,0),b=campArch(pi/2-.25,0)
+  right=hoop.localToWorld(new V(a[0],a[1]-campShape.hem,0));left=hoop.localToWorld(new V(b[0],b[1]-campShape.hem,0))
+  const midpoint=right.clone().lerp(left,.5)
+  origin=midpoint.clone().add(new V(0,0,.40));heading=pi;crouch=1*(1-f);lean=.88*(1-f);drop=.59
+ }else if(i===2){
+  origin=world([w+.40,0,z]);heading=-pi/2;crouch=.24;lean=.25
+  const a=campArch(pi*.78,z),b=campArch(pi*.78,z-.23)
+  right=world(b);left=world(a)
+ }else{
+  const peg=site.guys[3].stake,drive=Math.pow(.5+.5*cos(6*pi*(u-1/6)),2)
+  origin=world([peg[0]+.29,0,peg[2]+.24]);heading=Math.atan2(-.29,-.24);crouch=.89;lean=.72;drop=.49
+  right=world([peg[0]+.02,peg[1]+.21+.38*(1-drive),peg[2]-.04])
+  // Brace the free hand on the forward knee, safely clear of the hammer.
+  left=null
+ }
+ // The actor stands on the actual ground. The tent floor is above that
+ // ground on its small pad, hence independent of the actor's foot height.
+ origin.y=height(origin.x,-origin.z,true)
+ if(i>0&&abs(origin.x-site.t.position.x)<w+.13&&abs(origin.z-site.t.position.z)<l+.13){const raised=max(0,site.t.position.y+.045-origin.y);origin.y+=raised;if(i===1)drop=min(.72,drop+raised/max(.25,crouch))}
+ if(!left)left=origin.clone().add(new V(.22,.46,.18).applyAxisAngle(new V(0,1,0),heading))
+ return {origin,heading,crouch,lean,drop,right,left,reach:smooth(0,.10,u)*(1-.15*smooth(.94,1,u))}
 }
 function pitchFrame(dt){
  const b=expedition.build
  if(!b)return
  b.t+=dt
- const {site,i}=b,p=party[0],base=site.t.position,part=site.pieces[i]
- p.visible=true
- const u=clamp(b.t/(i===3?3.4:2.95),0,1),f=smooth(.07,.89,u)
- const drive=i===3?Math.pow(.5+.5*cos(6*pi*u),2):0
- const x=i===3?1.39:i===0?-1+2*f:i===1?.3:.98-1.96*f
- const lift=i===1?.78*f:i===2?.85*sin(pi*f):0
- const z=i===3?1.83:1.59
- p.position.copy(base).add(new V(x,0,z));p.rotation.y=pi
- p.pose(0,0,clock)
- const {torso,head,limbs}=p.rig
- p.rig.base.position.y=.49+.4*smooth(0,.58,lift)
- torso.rotation.x=.83-.58*smooth(0,.6,lift)-.17*drive
- head.rotation.x=-.16+.11*sin(pi*f)
- for(const limb of limbs){
-  const {thigh,shin,foot,s}=limb
-  let kneel=1-smooth(0,.58,lift)
-  thigh.rotation.x=(s>0?-1.51:-.22)*kneel-.14
-  shin.rotation.x=(s>0?1.33:2.14)*kneel+.26
-  foot.rotation.x=-.42*kneel
-  let goal=new V(x-s*.18,.14+lift,1.11)
-  if(i===1)goal.set(-s*.156,.18+1.24*f,.99)
-  if(i===3)goal.set(s<0?1.6:1.4,.22+(s<0?.46*drive:0),1.43)
-  reachHand(p,limb,goal.add(base))
- }
- if(i===0){part.scale.x=.04+.96*f;part.position.x=-1.145*(1-part.scale.x)}
- if(i===1)part.scale.y=.06+.94*f
- if(i===2){part.scale.x=.04+.96*f;part.position.x=1.09*(1-part.scale.x);part.scale.y=.24+.76*smooth(0,.38,f)}
+ const {site,i}=b,p=party[0]
+ const u=clamp(b.t/[3.6,3.8,4.2,4.6][i],0,1),f=smooth(.04,.92,u)
+ pitchTentPart(site,i,f)
+ const pose=campActionPose(site,i,f,u)
+ const delta=b.lastOrigin?pose.origin.clone().sub(b.lastOrigin):new V()
+ delta.y=0;const travel=delta.length()
+ b.lastOrigin=pose.origin.clone();b.phase=(b.phase||0)+travel*2*pi/.95
+ pose.travel=dt>0?travel/dt:0;pose.phase=b.phase;pose.moveDir=travel>.00001?delta.normalize():null
+ p.visible=true;p.position.copy(pose.origin);p.rotation.y=pose.heading
+ p.userData.setGrip(null);p.userData.setCampPose(pose);p.pose(b.phase,pose.travel>.09?.48:0,clock)
  if(i===3){
-  b.hammer.rotation.x=-.44-drive
+  const wrist=p.getObjectByName('WristR'),target=campWorld(site,site.guys[3].stake)
+  wrist.updateWorldMatrix(true,false)
+  const aim=wrist.worldToLocal(target.clone())
+  if(aim.lengthSq()>.0001)b.hammer.quaternion.setFromUnitVectors(new V(0,1,0),aim.normalize())
   const strike=Math.floor(u*3+.51)
   if(strike>b.hit){b.hit=strike;if(strike){crunch();note(285,.14,.14)}}
-  part.scale.y=.47+.53*f;site.l.intensity=smooth(.65,1,u)*3.3
  }
+ // Keep the working hands, the full tent and the contact point in frame.
+ const focus=pose.right.clone().lerp(pose.left,.5).lerp(site.t.getWorldPosition(new V()).add(new V(0,.8,0)),.32)
  const portrait=innerWidth<innerHeight
- cam.fov=portrait?68:i===3?39:44
- cam.updateProjectionMatrix()
- const pos=i===3?new V(3.52,1.16,1.38):new V(3.18-.54*f,1.42+.72*f,3.62)
- if(portrait)pos.multiplyScalar(1.34)
- cam.position.copy(pos.add(base))
- cam.lookAt(base.clone().add(i===3?new V(1.55,.47,1.49):new V(x*.47,.49+lift*.39,.82)))
- lamp.position.copy(cam.position);lamp.target.position.copy(p.position);lamp.intensity=22
+ const cameraOffset=i===3?new V(3.8,1.65,2.7):new V(3.85,2.1,3.5)
+ if(portrait)cameraOffset.multiplyScalar(1.22)
+ cam.fov=portrait?68:48;cam.updateProjectionMatrix()
+ cam.position.copy(site.t.getWorldPosition(new V()).add(cameraOffset))
+ cam.lookAt(focus)
  $('use').hidden=true
- $('hint').textContent=['Arjun unrolls the groundsheet…','Bending the poles into place…','Pulling the flysheet over the frame…','Driving in the stakes…'][i]
+ $('hint').textContent=['Arjun unrolls the groundsheet…','Raising the three flexible hoops…','Pulling the flysheet over the frame…','Driving in the stakes…'][i]
  if(u===1){
-  part.position.set(0,0,0);part.scale.setScalar(1);restBuilder()
+  pitchTentPart(site,i,1);restBuilder()
   $('hint').textContent='Secure the next section.'
   if(i===3){game.warm=min(100,game.warm+12);message('Shelter ready.   +12 warmth');chime()}
  }

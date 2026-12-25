@@ -259,6 +259,7 @@ function trailGrassPoints(plane,start,end,look,count,theme,task,pathCentre){
   // Preserve staircase treads, path edges, lodge courtyard and farmhouses.
   if(Math.abs(offset)<1.66||Math.abs(offset)>7.8)continue
   const x=pathCentre(d)+offset
+  if(typeof siteClear==='function'&&siteClear(x,d,.28))continue
   if(theme===4&&x>1.5&&d>5&&d<24)continue
   if(task==='jaubari'&&d>30&&d<40&&offset>5.4)continue
   if(task==='packs'&&d>33&&d<41&&offset>5.4)continue
