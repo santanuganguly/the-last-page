@@ -88,8 +88,8 @@ function groundShader(plane){
  const pasture=eventNow?.task==='jaubari'
  let earthAmount=greenTrail()?.62:pasture?.42:.04
  m.onBeforeCompile=shader=>{
-  shader.uniforms.route={value:at};shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount};shader.uniforms.pasture={value:pasture?1:0}
-  shader.fragmentShader='uniform sampler2D earthTex,shadowsTex;uniform float earthAmount,route,pasture;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.uniforms.trailWetness=trailWetness;shader.uniforms.route={value:at};shader.uniforms.earthTex={value:earth};shader.uniforms.shadowsTex={value:shadowAtlas};shader.uniforms.earthAmount={value:earthAmount};shader.uniforms.pasture={value:pasture?1:0}
+  shader.fragmentShader='uniform sampler2D earthTex,shadowsTex;uniform float trailWetness,earthAmount,route,pasture;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    vec2 v=vMapUv*3.;
    vec3 peat=texture2D(earthTex,vMapUv*1.18).rgb;
@@ -113,7 +113,8 @@ function groundShader(plane){
    diffuseColor.rgb=mix(mix(soil,dirty,settled),meadow,pasture)*max(diffuseColor.rgb,vec3(.74,.74,.74));
    float shade=texture2D(shadowsTex,(v+vec2(25.,45.))/vec2(50.,110.)).r;
    diffuseColor.rgb*=mix(vec3(.62,.69,.78),vec3(1.),shade);
-  `)
+   diffuseColor.rgb*=mix(vec3(1.),vec3(.62,.67,.72),trailWetness);
+  `).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.42,trailWetness*.7);')
  }
  // Low trades ground shader complexity (normal map and multiple samples)
  // for crisp screen-space resolution. Character materials are unchanged.
@@ -121,11 +122,12 @@ function groundShader(plane){
  // reads, no normal map, shadow atlas, or multi-frequency noise.
  const low=new T.MeshLambertMaterial({map:snowMap,vertexColors:true,color:0xffffff})
  low.onBeforeCompile=shader=>{
+  shader.uniforms.trailWetness=trailWetness
   shader.uniforms.earthTex={value:earth}
   shader.uniforms.route={value:at}
   shader.uniforms.green={value:greenTrail()?1:0}
   shader.uniforms.pasture={value:pasture?1:0}
-  shader.fragmentShader='uniform sampler2D earthTex;uniform float route,green,pasture;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.fragmentShader='uniform sampler2D earthTex;uniform float trailWetness,route,green,pasture;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    vec2 v=vMapUv*3.;
    vec3 peat=texture2D(earthTex,vMapUv*1.18).rgb;
@@ -137,6 +139,7 @@ function groundShader(plane){
    vec3 meadow=mix(soil,peat*vec3(.66,.92,.48)+vec3(.07,.12,.025),shoulder);
    vec3 frost=mix(soil,diffuseColor.rgb,shoulder*(1.-green*.58));
    diffuseColor.rgb=mix(frost,meadow,pasture);
+   diffuseColor.rgb*=mix(vec3(1.),vec3(.62,.67,.72),trailWetness);
   `)
  }
  const floorMesh=mesh(plane,m,0,0,0)
@@ -354,19 +357,21 @@ function buildRoom(){
  cylinder(X,.98,Z,.084,.084,.005,tea);ring(X,.981,Z,.088,.005,'#d8c6a9').rotation.x=pi/2;ring(X-.096,.90,Z,.048,.011,'#a69e8b')
  }
 }
-function lodgeFrame(ms){
- if(mode==='menu'&&(!roomReady||renderQuality()===0)){world.hidden=true;return}
+function prepareLodgeTextures(){
  if(!peaks){
-  plank??=texture('weathered_planks.jpg')
-  peaks=texture('range.png');memory=peaks.clone()
+  plank??=texture('textures/planks.webp')
+  peaks=texture('textures/vista.webp');memory=peaks.clone()
   memory.repeat.set(.72,1);memory.offset.set(.14,0)
  }
+}
+function lodgeFrame(ms){
+ if(mode==='menu'){world.hidden=true;return}
+ prepareLodgeTextures()
  if(!peaks.image||!plank.image||!memory.image||!rendererReady()){
   if(mode==='menu'||at===9)world.hidden=true
   
   return
  }
- if(mode==='menu'&&software){world.hidden=true;return}
  if(!room)buildRoom()
  if(world.hidden)resize()
  if(mode==="film")film.hidden=true

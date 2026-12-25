@@ -41,5 +41,9 @@ vm.runInContext(`
    }
   }
  }
+ const first=tiles.slice()
+ tiles.length=0;buildPeaks(false)
+ assert(tiles.every((tile,i)=>tile.geometry===first[i].geometry),'repeated scene reuses mountain geometry')
+ assert(tiles.every(tile=>tile.userData.sharedPeakGeometry))
  console.log('Low graphics retains distant forest landmarks, culls small cover, releases old batches and stitches mountain tiles without lighting seams.')
 `,c)

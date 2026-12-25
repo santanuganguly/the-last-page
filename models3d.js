@@ -78,7 +78,7 @@ const M3D = (() => {
   function load(url, opts = {}) {
     const fetchUrl = (url.includes('?') ? url : url + '?v=20261224b');
     const key = url;
-    if (_cache.has(key)) return _cache.get(key);
+    if (_cache.has(key)) { const cached=_cache.get(key);_cache.delete(key);_cache.set(key,cached);return cached; }
     const p = (async () => {
       if (window.MeshoptDecoder?.ready) await window.MeshoptDecoder.ready;
       return new Promise((resolve, reject) => {
@@ -455,7 +455,7 @@ const M3D = (() => {
       }
       if (o.isMesh) {
         if (o.userData?.sharedAsset) return;
-        if (o.geometry && !_sharedGeom.has(o.geometry)) {
+        if (o.geometry && !o.userData?.sharedPeakGeometry && !_sharedGeom.has(o.geometry)) {
           if (typeof unitBox === 'undefined' || o.geometry !== unitBox) {
             if (typeof sphere === 'undefined' || o.geometry !== sphere) o.geometry.dispose();
           }
@@ -495,9 +495,12 @@ const M3D = (() => {
   }
 
   function releaseScenery(){
-    // Environment templates belong to the retired trail. Party rigs and props persist.
-    for(const [url,promise] of _cache){
-      if(!url.startsWith('models/env/'))continue;
+    // Keep a bounded LRU of common environment templates across chapters.
+    // The retired scene has already released instances and owned materials.
+    const keys=[..._cache.keys()].filter(url=>url.startsWith('models/env/'));
+    const limit=typeof currentDeviceQuality==='function'&&currentDeviceQuality().kind==='mobile'?6:12;
+    for(const url of keys.slice(0,Math.max(0,keys.length-limit))){
+      const promise=_cache.get(url);
       _cache.delete(url);
       promise.then(({scene})=>{
         const resources=new Set();

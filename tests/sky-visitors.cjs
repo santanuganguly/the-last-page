@@ -19,6 +19,10 @@ vm.runInContext(`
 
 vm.runInContext(fs.readFileSync('alpine.js','utf8'),c)
 vm.runInContext(`
+ const base=sunDir.clone()
+ const a=solarArc(base,0,6,new V()),b=solarArc(base,90,6,new V()),night=solarArc(base,90,14,new V())
+ assert(a.distanceTo(base)<1e-8&&a.distanceTo(b)>.35&&Math.abs(b.length()-1)<1e-8&&b.y>.12)
+ assert(night.distanceTo(base)<1e-8)
  const v={};let low=Infinity,high=-Infinity,minCloud=1,maxCloud=0,minRain=1,maxRain=0
  for(let i=0;i<600;i++){
   elapsed=i*.1;updateCinematicWeather(v,.1)
@@ -29,8 +33,11 @@ vm.runInContext(`
   assert.equal(skyClimate.cloud.value,v.airClimate.cloud)
   assert(skyClimate.sun.value.distanceTo(sunDir)<1e-6)
  }
- assert(high-low>.3&&maxCloud-minCloud>.3&&maxRain-minRain>.5)
- resetCinematicWeather();assert.equal(sunLight.intensity,4.2);assert.equal(scene.fog.density,.018)
+ assert(high-low>.3&&maxCloud-minCloud>.05&&maxRain-minRain>.25)
+ assert(minCloud>=.88&&minRain>=.65,'heavy downpour stays under thick storm clouds')
+ assert(sunDir.distanceTo(base)>.25,'visible time-lapse arc changes directional lighting')
+ assert(v.cinematic.shafts.every(s=>s.axis.distanceTo(sunDir)<1e-6))
+ assert(trailWetness.value>=.65);resetCinematicWeather();assert.equal(trailWetness.value,0);assert(sunDir.distanceTo(base)<1e-8);assert.equal(sunLight.intensity,4.2);assert.equal(scene.fog.density,.018)
  save.quality=0;buildPeaks(false)
  const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment> #include <opaque_fragment>'}
  tiles[0].material.onBeforeCompile(shader)

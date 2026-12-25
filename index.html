@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>The Last Page of Sandakphu · Version 12</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="preload" href="poster.webp" as="image"><link rel="icon" href="data:,"><title>The Last Page of Sandakphu · Version 12</title>
 <style>
 @font-face{font-family:Bold;font-display:swap;src:url(font.ttf)}
 @font-face{font-family:Pen;font-display:swap;src:url(script.ttf)}
@@ -13,7 +13,7 @@ svg{width:1.4em;height:1.4em;fill:none;stroke:currentColor;stroke-width:1.65;str
 #poster{background:url(poster.webp) 55% center/cover}
 #film{overflow:hidden;background:black}
 #still{width:max(100vw,177.78vh);height:max(56.25vw,100vh);position:absolute;left:50%;top:50%;translate:-50% -50%;background-size:201.3% 202%;background-repeat:no-repeat}
-#vista{background:url(range.png) center top/cover}
+#vista{background:url(textures/vista.webp) center top/cover}
 #veil{background:linear-gradient(0deg,#020912e8,transparent 24%),linear-gradient(75deg,#03122191 0%,transparent 59%),radial-gradient(ellipse,transparent 63%,#00122145)}
 body[data-mode=film] #veil{background:linear-gradient(0deg,#01060b 0%,#040a12b0 21%,transparent 48%,transparent 75%,#050b1555)}
 body[data-mode=walk] #veil{background:radial-gradient(ellipse,transparent 50%,#00162777),linear-gradient(#05132998,transparent 20%,transparent 82%,#021223a1)}
@@ -74,7 +74,7 @@ kbd{border:1px solid #ddd9;padding:5px;margin-right:5px;display:inline-block;bor
 
 #headlamp{position:absolute;right:5%;top:calc(5% + 52px);border:1px solid #ffffff55;min-width:42px;background:#05162d88;border-radius:50%;font-size:15px}
 #headlamp.lit{background:#ffc779;color:#142334}
-#vista{background-image:url(range.png);background-color:#92b3cd;background-repeat:no-repeat}
+#vista{background-image:url(textures/vista.webp);background-color:#92b3cd;background-repeat:no-repeat}
 #mark{font-size:12px;letter-spacing:.08em}
 #mark i{height:12px;width:12px;margin:6px auto}
 #objective{background:linear-gradient(105deg,#071820b0,transparent);padding:14px 20px;border-left:2px solid var(--gold)}
@@ -233,4 +233,4 @@ body.photo-mode #walk,body.photo-mode #journal,body.photo-mode #stop,body.photo-
 <div id="stats"></div><div id="cold"><small>Warmth</small><div id="meter"><div id="fill"></div></div><button id="heat">Eat biscuits</button></div><div id="stick" aria-label="Move joystick"><div></div></div><button id="runKey" aria-pressed="false">Run</button><button id="centerKey" aria-label="Centre camera">⌖</button><div id="notice" hidden></div><div id="trailChatter" role="status" hidden></div></section>
 <button id="replay" aria-label="Replay line" title="Replay line" hidden><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/><path d="M10 9v7l6-3.5Z" fill="currentColor" stroke="none"/></svg></button><button id="stop" aria-label="Pause" hidden></button>
 <div id="photoLook" aria-label="Drag to frame the photo" hidden></div><div id="photoControls" hidden><button id="photoSave">Save photo</button><button id="photoExit">Resume walk</button><div id="photoStatus" role="status"></div></div><div class="full" id="overlay" hidden><section class="box" id="box"></section></div>
-<script src="stream.js" onerror="document.getElementById('loaderOverlay').hidden=false;document.getElementById('loaderPct').textContent='Game files unavailable';document.getElementById('retryLoad').hidden=false;document.getElementById('retryLoad').onclick=()=>location.reload()"></script><script src="three.js"></script><script src="meshopt_decoder.js"></script><script src="dogloader.js"></script><script src="models3d.js?v=climate14"></script><script src="story.js?v=climate14"></script><script src="atmosphere.js?v=climate15"></script><script src="weather-effects.js?v=sky17"></script><script src="trail-grass.js?v=grass16"></script><script src="performance.js?v=climate14"></script><script src="collision.js?v=climate15"></script><script src="trail.js?v=grass16"></script><script src="ridge.js?v=climate14"></script><script src="trek.js?v=wave5"></script><script src="cast.js?v=stream1"></script><script src="lines.js"></script><script src="acting.js"></script><script src="ascent.js?v=sky17"></script><script src="director.js?v=trail2"></script><script src="expedition.js?v=weather12"></script><script src="life.js?v=sky17"></script><script src="ridgewalk.js?v=sky17"></script><script src="play.js?v=grass16"></script></body></html>
+<script src="stream.js" onerror="document.getElementById('loaderOverlay').hidden=false;document.getElementById('loaderPct').textContent='Game files unavailable';document.getElementById('retryLoad').hidden=false;document.getElementById('retryLoad').onclick=()=>location.reload()"></script><script src="three.js"></script><script src="meshopt_decoder.js"></script><script src="dogloader.js"></script><script src="models3d.js?v=faststorm18"></script><script src="story.js?v=climate14"></script><script src="atmosphere.js?v=climate15"></script><script src="weather-effects.js?v=faststorm18"></script><script src="trail-grass.js?v=faststorm18"></script><script src="performance.js?v=climate14"></script><script src="collision.js?v=climate15"></script><script src="trail.js?v=faststorm18"></script><script src="ridge.js?v=faststorm18"></script><script src="trek.js?v=wave5"></script><script src="cast.js?v=stream1"></script><script src="lines.js"></script><script src="acting.js"></script><script src="ascent.js?v=faststorm18"></script><script src="director.js?v=trail2"></script><script src="expedition.js?v=weather12"></script><script src="life.js?v=faststorm18"></script><script src="ridgewalk.js?v=sky17"></script><script src="play.js?v=faststorm18"></script></body></html>

@@ -540,7 +540,7 @@ function go(i){
    if(ring){note(174,.48,.19);note(174,.48,.19,.74)}
   }
   if(visual==='sheet')return drawSheet()
- }else if(visual==='room'){at=9;themeBuilt=-1}
+ }else if(visual==='room'){at=9;themeBuilt=-1;Stream.begin();if(!rendererReady())return;prepareLodgeTextures()}
  else{
   let theme=e.ch<2?4:e.ch<=3||e.ch===4&&pc<story.findIndex(s=>s.task==='loop')?7:e.ch<=7?15:e.ch<=9?7:17
   if(visual==='still')theme=7
@@ -802,7 +802,7 @@ function update(dt){
  cam.position.set(view.x,view.y,view.z)
  cam.rotation.set(view.pitch,view.yaw,view.roll,'YXZ')
  swingPole(p,strideLevel)
- panorama();drawLight(false)
+ panorama()
  if(loop){
   scene.fog.density=.102+game.loops*.023
   $('vista').style.filter='brightness('+( .53-game.loops*.14)+') saturate(.25) blur(7px)'
@@ -836,6 +836,7 @@ function update(dt){
   })
  }
  updateCinematicWeather(expedition,dt)
+ drawLight(false) // light and shadows follow the same moving sun as the sky
  updateTrailGrass()
  updateDetail()
  ren.render(scene,cam)
@@ -906,11 +907,7 @@ function tick(ms){
  requestAnimationFrame(tick)
 }
 const shadowMat=new T.MeshBasicMaterial({map:paint(96,96,c=>{let g=c.createRadialGradient(48,48,0,48,48,48);g.addColorStop(0,'#040812ec');g.addColorStop(1,'#04081200');c.fillStyle=g;c.fillRect(0,0,96,96)}),transparent:true,depthWrite:false})
-let roomReady=false
 bindPhotoControls()
 home();requestAnimationFrame(tick)
-// Let the poster and menu paint before preparing the animated lodge.
-requestAnimationFrame(()=>requestAnimationFrame(()=>{
- if(!rendererReady(false))return
- roomReady=!software && !navigator.connection?.saveData
-}))
+// The poster is the menu. WebGL and lodge assets are initialized only
+// when a player intentionally enters a 3D scene.

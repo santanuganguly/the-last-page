@@ -1,10 +1,41 @@
 // Polar terrain tiles. Positions are fixed in the world so that foothills pass
 // in front of the distant summits when looking around or moving up the trail.
-let hillTextures
-function loadHills(){return alpineData.map(row=>{
- let t;Stream.track(new Promise((ok,no)=>{t=load.load(row[5],ok,undefined,no)}),'mountain texture');t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping
- t.anisotropy=4;return t
-})}
+let hillTextures,mountainsReady
+// Native binary terrain and external WebP maps replace the 3.5 MB JS/data-URI
+// mountain bundle. All heights are byte-for-byte identical to the original.
+const mountainDimensions=[[1536,120,225,650],[768,56,117,303],[512,48,77,166]]
+function loadMountainAssets(){
+ if(mountainsReady)return mountainsReady
+ const small=currentDeviceQuality().kind==='mobile'||software
+ const folder='textures/mountains/'
+ const maps=mountainDimensions.map((_,i)=>new Promise((ok,no)=>{
+  const name='peak-'+i+(i===0&&small?'-mobile':'')+'.webp'
+  const t=load.load(folder+name,ok,undefined,no)
+  t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=small?2:4
+ }))
+ const heights=fetch(folder+'heights.bin').then(r=>{
+  if(!r.ok)throw Error('Mountain height data '+r.status)
+  return r.arrayBuffer()
+ }).then(buffer=>{
+  const expected=mountainDimensions.reduce((n,[w,h])=>n+w*(h+1)*2,0)
+  if(buffer.byteLength!==expected)throw Error('Incomplete mountain height data')
+  const view=new DataView(buffer)
+  let offset=0
+  return mountainDimensions.map(row=>{
+   const samples=new Int16Array(row[0]*(row[1]+1))
+   for(let i=0;i<samples.length;i++,offset+=2)samples[i]=view.getInt16(offset,true)
+   return [...row,samples]
+  })
+ })
+ mountainsReady=Promise.all([heights,Promise.all(maps)]).then(([data,textures])=>{
+  hillTextures=textures
+  return data
+ }).catch(e=>{mountainsReady=null;throw e})
+ // initScene starts this work before constructing terrain; the current
+ // loading batch still awaits it and displays a useful error if it fails.
+ mountainsReady.catch(()=>{})
+ return mountainsReady
+}
 let dawnLevel={value:1},alpineSun
 let skyClimate={cloud:{value:.20},storm:{value:0},time:{value:0},flash:{value:0},detail:{value:1},sun:{value:new V(-.64,.58,-.42).normalize()}}
 function buildSky(){
@@ -27,7 +58,7 @@ function buildSky(){
     vec3 n=normalize(ray);
     float h=clamp(n.y,0.,1.);
     vec3 sunny=mix(vec3(.89,.82,.70),vec3(.10,.32,.58),smoothstep(-.04,.88,h));
-    vec3 col=mix(sunny,vec3(.23,.34,.43)+vec3(.13,.10,.08)*(1.-h),storm*.72);
+    vec3 col=mix(sunny,vec3(.075,.10,.15)+vec3(.12,.12,.13)*(1.-h),storm*.92);
     vec3 sun=normalize(sunDirection);
     float d=length(n-sun);
     col=mix(col,vec3(.022,.047,.12)+vec3(.43,.15,.06)*exp(-4.*h),1.-dawn);
@@ -35,11 +66,11 @@ function buildSky(){
     // controls thickness and blocking of the sun rather than a flat tint.
     vec2 p=n.xz/max(.12,h+.10)*vec2(2.1,5.4)+vec2(airTime*.018,airTime*.007);
     float c=.52*noise(p)+.27*noise(2.17*p)+.13*noise(4.24*p)+.08*noise(9.4*p);
-    float threshold=mix(.72,.26,cloud);
+    float threshold=mix(.72,.17,cloud);
     float cover=smoothstep(threshold-.13,threshold+.13,c);
     float cloudLight=smoothstep(.27,.77,c);
     vec3 cloudColor=mix(vec3(.77,.81,.82),vec3(.98,.94,.85),cloudLight);
-    cloudColor=mix(cloudColor,vec3(.19,.24,.31)+.15*cloudLight,storm*.89);
+    cloudColor=mix(cloudColor,vec3(.065,.085,.13)+.11*cloudLight,storm*.94);
     cloudColor=mix(cloudColor,vec3(.11,.15,.24),1.-dawn);
     col=mix(col,cloudColor,cover*mix(.60,.97,cloud));
     float visibility=(1.-cover*.93)*(1.-storm*.85);
@@ -58,15 +89,19 @@ function buildSky(){
  sky.onBeforeRender=()=>sky.position.copy(cam.position)
  scene.add(sky)
  const owner=scene
- Stream.track(Stream.script('alpine.js').then(()=>{
+ Stream.track(loadMountainAssets().then(data=>{
   if(scene!==owner)return
-  hillTextures??=loadHills()
-  buildPeaks(dark)
+  buildPeaks(dark,data)
  }),'mountains')
 }
-function buildPeaks(dark){
- alpineData.forEach(([width,rows,r0,r1,bytes],tier)=>{
-  const raw=atob(bytes),sample=new Int16Array(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer)
+function buildPeaks(dark,data=alpineData){
+ const q=renderQuality(),jump=q===0?4:software||q===1?2:1
+ const previous=buildPeaks.cache
+ if(previous&&previous.jump!==jump)for(const g of previous.tiles)g.dispose()
+ const cache=previous?.jump===jump?previous:{jump,tiles:[]}
+ buildPeaks.cache=cache
+ data.forEach(([width,rows,r0,r1,bytes],tier)=>{
+  const sample=typeof bytes==='string'?new Int16Array(Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)).buffer):bytes
   // Real-time lit StandardMaterial so Himalayan peaks receive directional sun/dawn/storm lighting
   const mat=new T.MeshStandardMaterial({map:hillTextures[tier],roughness:.95,metalness:0,side:T.DoubleSide,fog:false})
   mat.onBeforeCompile=sh=>{
@@ -94,13 +129,16 @@ function buildPeaks(dark){
     #include <opaque_fragment>
    `)
   }
-  const q=renderQuality(),jump=q===0?4:software||q===1?2:1
   // Radial samples govern the profile of steep slopes. Keep twice as many
   // on Low to avoid tall, stretched cliff faces while thinning angular detail.
   const radialJump=Math.min(2,jump)
   for(let sector=0;sector<16;sector++){
    const a=sector*width/16,b=a+width/16,cols=(b-a)/jump
-   let g=new T.PlaneGeometry(1,1,cols,rows/radialJump),p=g.attributes.position,uv=g.attributes.uv,n=g.attributes.normal
+   const index=tier*16+sector
+   let g=cache.tiles[index]
+   if(!g){
+   g=new T.PlaneGeometry(1,1,cols,rows/radialJump)
+   const p=g.attributes.position,uv=g.attributes.uv,n=g.attributes.normal
    const point=(u,v,out)=>{
     const r=r0+(r1-r0)*v/rows,angle=2*pi*u/width
     return out.set(r*sin(angle),sample[v*width+((u%width+width)%width)]/90,-r*cos(angle))
@@ -118,7 +156,10 @@ function buildPeaks(dark){
     normal.crossVectors(right.sub(left),outside.sub(inside)).normalize()
     n.setXYZ(i,normal.x,normal.y,normal.z)
    }
+   g.computeBoundingSphere();cache.tiles[index]=g
+   }
    const tile=mesh(g,mat,0,0,20)
+   tile.userData.sharedPeakGeometry=true
    tile.rotation.y=at===17?0:at===4?-.04:at===6?(eventNow.task==='tonglu'?-.62:1.34):at===8?-.28:.38
    tile.name=['Glacial summit','Far ridge','Valley spur'][tier]
   }

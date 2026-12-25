@@ -32,6 +32,11 @@ vm.runInContext(`
  updateTrailGrass(true)
  let field=scene.userData.trailGrass
  assert.equal(field.quality,0)
+ assert(field.chunks.length<field.slots.length,'far grass is not allocated at startup')
+ const initialChunks=field.chunks.length
+ cam.position.z=-45;updateTrailGrass(true)
+ assert(field.chunks.length>initialChunks,'grass prepares before distant chunks enter view')
+ cam.position.z=-8;updateTrailGrass(true)
  const low=field.chunks.reduce((s,c)=>s+c.mesh.geometry.instanceCount,0)
  assert(low>0&&low<12000)
  save.quality=2;updateTrailGrass(true)

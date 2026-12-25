@@ -89,14 +89,13 @@ function rendererReady(reportError=true){
  if(fallback)return false
  if(!ren){
  try{
- const probe=document.createElement('canvas').getContext('webgl2')
+ const probe=world.getContext('webgl2',{alpha:true,antialias:renderQuality()===2,powerPreference:'high-performance'})
  if(!probe){if(reportError)Stream.fail('WebGL 2 required. Enable hardware acceleration and retry.');return false}
  if(probe){
   const info=probe.getExtension('WEBGL_debug_renderer_info')
   software=info&&/swiftshader|llvmpipe/i.test(probe.getParameter(info.UNMASKED_RENDERER_WEBGL))
-  probe.getExtension('WEBGL_lose_context')?.loseContext()
  }
- ren=new T.WebGLRenderer({canvas:world,alpha:true,antialias:!software&&renderQuality()===2,powerPreference:'high-performance'})
+ ren=new T.WebGLRenderer({canvas:world,context:probe,alpha:true,antialias:renderQuality()===2,powerPreference:'high-performance'})
  ren.shadowMap.enabled=!!budget().shadow
  ren.shadowMap.type=T.PCFSoftShadowMap
  ren.toneMapping=T.ACESFilmicToneMapping
@@ -112,8 +111,9 @@ function rendererReady(reportError=true){
 let sunLight,sunDir=new V(-.52,.62,-.38).normalize()
 function initScene(){
  if(!rendererReady())return
+ loadMountainAssets() // begin the downloads before the CPU builds the terrain
  snowMap??=groundTexture('snow');bump??=texture('normal.jpg',true);rockMap??=groundTexture('rock')
- earth??=groundTexture('forest_ground_04');plank??=texture('weathered_planks.jpg')
+ earth??=groundTexture('forest_ground_04');plank??=texture('textures/planks.webp')
  if(scene){party.forEach(o=>o.removeFromParent())}
  if(scene){
   sunLight?.shadow.dispose()

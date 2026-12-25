@@ -2,16 +2,25 @@
 // and a bounded group of world-space light shafts. No raymarch, postprocess
 // render target, extra asset download or per-tree CPU animation.
 const trailAir={time:{value:0},strength:{value:.15}}
+const trailWetness={value:0}
 function cinematicClimate(theme,task,t,whiteout=0){
  const wet=['shops','jaubari','wood','tent'].includes(task)
  const wave=.5+.5*Math.sin(t*.113+theme*.67)
- const storm=Math.max(whiteout,theme===11||theme===15?.56+.21*wave:wet?.22+.52*wave:0)
- const cloud=Math.min(1,Math.max(.14+.25*wave,storm*.88+.17))
- const rain=wet?Math.max(0,Math.min(1,(storm-.24)/.48)):0
+ const storm=Math.max(whiteout,wet?.72+.26*wave:theme===11||theme===15?.56+.21*wave:0)
+ const cloud=Math.min(1,Math.max(.14+.25*wave,storm*.88+.17,wet?.88+.12*wave:0))
+ const rain=wet?.65+.35*wave:0
  const gust=.5+.5*Math.sin(t*.63+.55*Math.sin(t*.23))
  const wind=Math.min(1,.17+.25*gust+storm*(.34+.24*gust))
  const winter=theme>=11||['tonglu','pond','flags'].includes(task)
  return {wet,storm,wind,gust,winter,cloud,rain}
+}
+// Time-lapse the sun along a bounded daytime arc. The story keeps its
+// named time of day: night stays night, the summit sunrise rises slowly.
+function solarArc(base,t,theme,out){
+ if(theme===14)return out.copy(base)
+ const p=Math.max(0,Math.min(1,t/180)),azimuth=Math.atan2(base.x,-base.z)+1.20*p
+ const elevation=Math.max(.12,Math.asin(Math.max(-1,Math.min(1,base.y)))+(theme===17?.32*p:.18*Math.sin(Math.PI*p)-.12*p))
+ return out.set(Math.sin(azimuth)*Math.cos(elevation),Math.sin(elevation),-Math.cos(azimuth)*Math.cos(elevation))
 }
 function windTreeMaterial(mat,local){
  const m=mat.clone(),previous=mat.onBeforeCompile
@@ -68,7 +77,7 @@ function makeCinematicWeather(v){
   beam.name='Feathered volumetric sun shaft';beam.renderOrder=3;beam.visible=false
   const bottom=new V(X,height(X,d,true)+.18,-d),axis=sunDir.clone().normalize()
   beam.position.copy(bottom).addScaledVector(axis,length*.5)
-  decoration.add(beam);shafts.push({beam,axis})
+  decoration.add(beam);shafts.push({beam,axis,bottom,length})
  }
  // A distant bolt is a handful of world-space line segments, not a
  // flashing overlay. Mountains and buildings naturally hide it.
@@ -78,6 +87,7 @@ function makeCinematicWeather(v){
  const bolt=new T.LineSegments(boltGeometry,new T.LineBasicMaterial({color:0xd6e6ff,transparent:true,opacity:0,depthWrite:false}))
  bolt.name='Distant lightning';bolt.visible=false;bolt.frustumCulled=false;decoration.add(bolt)
  const baseSun=scene.userData.cinematicSunBase??=sunLight.intensity
+ const baseDirection=scene.userData.cinematicSunDirection??=sunDir.clone()
  const baseColor=scene.userData.cinematicSunColor??=sunLight.color.clone()
  const baseFog=scene.fog?.color.clone()
  const fogDensity=scene.fog?.density||0
@@ -85,7 +95,7 @@ function makeCinematicWeather(v){
  const hemi=scene.children.find(o=>o.isHemisphereLight)
  const hemiColor=hemi?.color.clone(),hemiBase=hemi?.intensity
  if(hemi)scene.userData.cinematicHemiBase={hemi,color:hemiColor,intensity:hemiBase}
- return {leafMesh,leaves,pose,shafts,bolt,baseSun,baseColor,baseFog,fogDensity,hemi,hemiColor,hemiBase,cloudTint:new T.Color(0xc4d5ea),fogTint:new T.Color(0xa8bdcb),seed:at*1247+631,t:0,nextFlash:7.8+at*.29,flashAge:9,thunderAt:Infinity,
+ return {leafMesh,leaves,pose,shafts,bolt,baseSun,baseDirection,baseColor,baseFog,fogDensity,hemi,hemiColor,hemiBase,cloudTint:new T.Color(0x9aaac2),fogTint:new T.Color(0x536476),seed:at*1247+631,t:0,nextFlash:4.8+at*.18,flashAge:9,thunderAt:Infinity,
   axes:new T.Matrix4(),toward:new V(),right:new V(),normal:new V()}
 
 }
@@ -140,19 +150,21 @@ function updateCinematicWeather(v,dt){
  if(!v||!decoration||!scene||!sunLight)return
  const s=v.cinematic??=makeCinematicWeather(v)
  const c=cinematicClimate(at,eventNow.task,elapsed,v.storm?.power||0)
+ solarArc(s.baseDirection,elapsed,at,sunDir)
  const q=renderQuality(),reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches
  trailAir.time.value=elapsed;trailAir.strength.value=reduced?c.wind*.35:c.wind
+ trailWetness.value=c.rain
  v.airClimate=c
  const {flash,thunder,strike}=lightningState(s,c,dt,reduced)
  if(strike&&!reduced)placeLightning(s)
  s.bolt.visible=flash>.14;s.bolt.material.opacity=Math.min(.84,flash*1.45)
  // Weather, sky, sun, ambient fill and visibility share this envelope.
- sunLight.intensity=s.baseSun*(1-.58*c.cloud-.10*c.storm)+flash*2.2
+ sunLight.intensity=s.baseSun*Math.max(.06,1-.63*c.cloud-.31*c.storm)+flash*3.2
  sunLight.color.copy(s.baseColor).lerp(s.cloudTint,c.cloud*.62)
- if(s.hemi){s.hemi.color.copy(s.hemiColor).lerp(s.cloudTint,c.storm*.28);s.hemi.intensity=s.hemiBase*(1-.12*c.storm)+flash*.24}
+ if(s.hemi){s.hemi.color.copy(s.hemiColor).lerp(s.cloudTint,c.storm*.28);s.hemi.intensity=s.hemiBase*(1-.43*c.storm)+flash*.32}
  if(scene.fog&&s.baseFog&&!(v.storm?.power>0||v.storm?.locked)&&eventNow.task!=='loop'){
-  scene.fog.color.copy(s.baseFog).lerp(s.fogTint,c.cloud*.25+c.storm*.19)
-  scene.fog.density=s.fogDensity+.006*c.cloud+.009*c.storm
+  scene.fog.color.copy(s.baseFog).lerp(s.fogTint,Math.min(.8,c.cloud*.33+c.storm*.42))
+  scene.fog.density=s.fogDensity+.009*c.cloud+.019*c.storm
  }
  if(typeof skyClimate!=='undefined'){
   skyClimate.cloud.value=c.cloud;skyClimate.storm.value=c.storm;skyClimate.time.value=elapsed
@@ -183,7 +195,9 @@ function updateCinematicWeather(v,dt){
  const {axes,toward,right,normal}=s
  const available=[2,4,6][q],daylight=at===14?.12:at===17?.87:1
  for(let i=0;i<s.shafts.length;i++){
-  const {beam,axis}=s.shafts[i],distance=beam.position.distanceTo(cam.position)
+  const {beam,axis,bottom,length}=s.shafts[i]
+  axis.copy(sunDir);beam.position.copy(bottom).addScaledVector(axis,length*.5)
+  const distance=beam.position.distanceTo(cam.position)
   beam.visible=i%Math.max(1,Math.ceil(6/available))===0&&distance<24
   if(!beam.visible)continue
   toward.copy(cam.position).sub(beam.position).normalize();right.crossVectors(axis,toward)
@@ -194,9 +208,11 @@ function updateCinematicWeather(v,dt){
  }
 }
 function resetCinematicWeather(){
- trailAir.strength.value=.15
+ trailAir.strength.value=.15;trailWetness.value=0
  if(typeof scene!=='undefined'&&scene?.userData?.cinematicSunBase!==undefined&&typeof sunLight!=='undefined'&&sunLight)
-  {sunLight.intensity=scene.userData.cinematicSunBase; if(scene.userData.cinematicSunColor)sunLight.color.copy(scene.userData.cinematicSunColor)}
+  {sunLight.intensity=scene.userData.cinematicSunBase; if(scene.userData.cinematicSunColor)sunLight.color.copy(scene.userData.cinematicSunColor)
+   if(scene.userData.cinematicSunDirection){sunDir.copy(scene.userData.cinematicSunDirection);sunLight.position.copy(sunLight.target.position).addScaledVector(sunDir,55);if(typeof skyClimate!=='undefined')skyClimate.sun.value.copy(sunDir)}
+  }
  if(typeof scene!=='undefined'&&scene?.userData){
   const f=scene.userData.cinematicFogBase,h=scene.userData.cinematicHemiBase
   if(f&&scene.fog){scene.fog.color.copy(f.color);scene.fog.density=f.density}

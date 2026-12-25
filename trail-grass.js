@@ -52,7 +52,8 @@ function createTrailGrassChunk({points,sharedUniforms,sunLight,segments=4,look})
   geometry.setAttribute('iColorVar', new THREE.InstancedBufferAttribute(iColorVar, 1));
   geometry.instanceCount=0
   const bounds=new THREE.Box3()
-  for(const p of points)bounds.expandByPoint(new THREE.Vector3(p.x,p.y,p.z))
+  const point=new THREE.Vector3()
+  for(const p of points)bounds.expandByPoint(point.set(p.x,p.y,p.z))
   bounds.expandByScalar(1.2)
   geometry.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere())
   const uniforms = {
@@ -274,17 +275,28 @@ const grassMaxQuality=()=>typeof software!=='undefined'&&software?0:selectedQual
 function makeTrailGrassField(plane,theme,task){
  const look=trailGrassLook(theme,task)
  if(!look)return null
- const owner=scene,quality=grassMaxQuality(),chunks=[]
+ const owner=scene,quality=grassMaxQuality(),chunks=[],slots=[]
  const sharedUniforms={uTime:trailAir.time,uWindStrength:trailAir.strength}
- for(let d=-2;d<68;d+=9){
-  const count=Math.round(look.count*[.32,.66,1][quality]),end=Math.min(d+9,68)
-  const points=trailGrassPoints(plane,d,end,look,count,theme,task,course)
+ for(let d=-2;d<68;d+=9)slots.push({start:d,end:Math.min(d+9,68),built:false})
+ const field={owner,plane,theme,task,quality,chunks,slots,look,sharedUniforms,lastD:Infinity,lastQ:-1}
+ // Only allocate the starting view and a seven-metre approach buffer;
+ // distant tufts are generated deterministically before they can be seen.
+ ensureTrailGrassChunks(field,0)
+ return field
+}
+function ensureTrailGrassChunks(field,d){
+ const {owner,plane,theme,task,quality,chunks,slots,look,sharedUniforms}=field
+ const keep=[12,19,28][quality]+7
+ for(const slot of slots){
+  if(slot.built||Math.max(slot.start-d,0,d-slot.end)>keep)continue
+  const count=Math.round(look.count*[.32,.66,1][quality])
+  const points=trailGrassPoints(plane,slot.start,slot.end,look,count,theme,task,course)
+  slot.built=true
   if(!points.length)continue
   const chunk=createTrailGrassChunk({points,sharedUniforms,sunLight,segments:quality===0?3:quality===1?4:5,look})
-  chunk.mesh.name='Soil Studio trail grass';chunk.start=d;chunk.end=end
+  chunk.mesh.name='Soil Studio trail grass';chunk.start=slot.start;chunk.end=slot.end
   owner.add(chunk.mesh);chunks.push(chunk)
  }
- return {owner,plane,theme,task,quality,chunks,look,lastD:Infinity,lastQ:-1}
 }
 function buildTrailGrass(plane){
  if(typeof scene==='undefined'||!scene)return
@@ -305,6 +317,7 @@ function updateTrailGrass(force=false){
  }
  if(!field)return
  const d=-cam.position.z,q=typeof software!=='undefined'&&software?0:renderQuality()
+ ensureTrailGrassChunks(field,d)
  for(const c of field.chunks)c.update(cam.position)
  if(!force&&q===field.lastQ&&Math.abs(d-field.lastD)<1.25)return
  field.lastD=d;field.lastQ=q

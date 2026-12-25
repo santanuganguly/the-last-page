@@ -226,16 +226,30 @@ function weatherFX(t){
  if(expedition.wind)expedition.wind.value=t+.39*sin(t*1.17)
  if(!wet)return false
  snow.clearRect(0,0,w,h)
- const amount=(eventNow.task==='jaubari'?smooth(0,12,dist):1)*(expedition.airClimate?.rain??.6)
- snow.strokeStyle='rgba(190,220,241,.33)';snow.lineWidth=.92
- snow.beginPath()
- for(let i=0;i<430*amount*[.30,.6,1][renderQuality()];i++){
-  let [a,b,r]=particles[i],l=(4+14*r)*h/730
-  let x=(a+t*.21+.059*gust)%1*w,y=(b+t*(.61+.53*r))%1*h
-  snow.moveTo(x,y);snow.lineTo(x+l*(.24+.59*gust),y+l)
+ const amount=expedition.airClimate?.rain??.85
+ // A single existing 2D canvas; three depth bands with varied speed, length,
+ // opacity and wind. Counts are bounded per graphics tier (not per drop mesh).
+ const count=Math.min(particles.length,Math.round([460,780,1120][renderQuality()]*amount))
+ const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches
+ const total=reduced?Math.round(count*.35):count
+ const wind=expedition.airClimate?.wind??.65
+ const slant=.18+wind*.42+gust*.19
+ for(let band=0;band<3;band++){
+  const reach=[.58,1,1.48][band],scale=Math.max(.55,h/730)
+  snow.strokeStyle=['rgba(155,177,198,.22)','rgba(188,209,228,.36)','rgba(215,228,243,.47)'][band]
+  snow.lineWidth=[.64,.92,1.26][band]*Math.min(1.6,scale)
+  snow.beginPath()
+  for(let i=band;i<total;i+=3){
+   const [a,b,r,phase]=particles[i]
+   const l=(9+23*r)*reach*scale
+   const speed=(.66+.55*r)*reach
+   const tick=t*(.17+.22*wind)*reach+.025*Math.sin(t*.91+phase)
+   const x=(a+tick)%1*w,y=(b+t*speed)%1*h
+   snow.moveTo(x,y);snow.lineTo(x+l*slant,y+l)
+  }
+  snow.stroke()
  }
- snow.stroke()
- if(ac&&expedition.rain)expedition.rain.setTargetAtTime(amount*(.058+.039*gust),ac.currentTime,.2)
+ if(ac&&expedition.rain)expedition.rain.setTargetAtTime(amount*(.09+.065*gust),ac.currentTime,.2)
  return true
 }
 function trailLife(e){
