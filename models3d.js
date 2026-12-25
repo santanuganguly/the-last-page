@@ -254,6 +254,67 @@ const M3D = (() => {
     return clone;
   }
 
+  // Build a small, textured masonry footing under the building's actual lower
+  // bounds. Sampling along each rotated side keeps lodges level even on the
+  // steep, winding trail instead of leaving downhill walls in midair.
+  function trailFoundation(holder, model, asset, scale, terrain) {
+    const { box, size, center } = asset;
+    if (!(scale > 0 && size.x > 0 && size.z > 0)) return null;
+    holder.updateWorldMatrix(true,true);
+    const local = new T.Matrix4().copy(holder.matrixWorld).invert();
+    const low = box.min.y * scale + model.position.y;
+    const min = new V(Infinity,Infinity,Infinity), max = new V(-Infinity,-Infinity,-Infinity);
+    const point = new V(), transform = new T.Matrix4();
+    // Derive the footing from the lowest portion of the asset rather than
+    // including the roof overhang. One load-time pass, never per frame.
+    model.traverse(o=>{
+      const pos=o.geometry?.attributes?.position;
+      if (!o.isMesh || !pos || o.isSkinnedMesh) return;
+      transform.multiplyMatrices(local,o.matrixWorld);
+      for(let i=0;i<pos.count;i++){
+        point.fromBufferAttribute(pos,i).applyMatrix4(transform);
+        if(point.y<=low+Math.max(.18,size.y*scale*.15)){
+          min.min(point);max.max(point);
+        }
+      }
+    });
+    if(!(max.x-min.x>.18 && max.z-min.z>.18)){
+      min.set(box.min.x*scale+model.position.x,low,box.min.z*scale+model.position.z);
+      max.set(box.max.x*scale+model.position.x,low,box.max.z*scale+model.position.z);
+    }
+    // An inset avoids peeking beyond decorative wall trim.
+    const insetX=Math.min(.04,(max.x-min.x)*.02), insetZ=Math.min(.04,(max.z-min.z)*.02);
+    const x0=min.x+insetX,x1=max.x-insetX,z0=min.z+insetZ,z1=max.z-insetZ;
+    const top=low+.10;
+    const corners=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
+    const vertices=[],uv=[],indices=[];
+    let needsFooting=false;
+    for(let side=0;side<4;side++){
+      const a=corners[side],b=corners[(side+1)%4],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const steps=Math.max(1,Math.min(16,Math.ceil(len/.45)));
+      const start=vertices.length/3;
+      for(let j=0;j<=steps;j++){
+        const t=j/steps, X=a[0]+(b[0]-a[0])*t,Z=a[1]+(b[1]-a[1])*t;
+        const world=holder.localToWorld(new V(X,top,Z)), ground=terrain(world.x,-world.z,true);
+        if(!Number.isFinite(ground))return null;
+        if(world.y-ground>.04)needsFooting=true;
+        const bottom=holder.worldToLocal(new V(world.x,ground-.38,world.z)).y;
+        vertices.push(X,top,Z,X,Math.min(top-.12,bottom),Z);
+        uv.push(j/steps*len*.75,top*.75,j/steps*len*.75,Math.min(top-.12,bottom)*.75);
+        if(j<steps){const i=start+j*2;indices.push(i,i+2,i+1,i+2,i+3,i+1)}
+      }
+    }
+    if(!needsFooting)return null;
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setIndex(indices);g.computeVertexNormals();
+    const mat=new T.MeshLambertMaterial({color:0x777b79,side:T.DoubleSide,map:typeof rockMap!=='undefined'?rockMap:null});
+    const footing=new T.Mesh(g,mat);footing.name='Terrain foundation';
+    footing.castShadow=false;footing.receiveShadow=true;holder.add(footing);
+    return footing;
+  }
+
   // Place a GLB synchronously with a placeholder Group; auto-normalizes scale and grounds box.min.y at y
   function placeModel(parent, url, opts = {}) {
     const holder = new T.Group();
@@ -284,6 +345,7 @@ const M3D = (() => {
       }
       holder.add(model);
       holder.updateMatrixWorld(true);
+      if (opts.groundFoundation && typeof height==='function' && typeof scene!=='undefined' && typeof colliderAttached==='function' && colliderAttached({obj:holder},scene)) trailFoundation(holder,model,asset,s,height);
       if(typeof registerSolidModel==='function')registerSolidModel(holder,url,asset,s,model);
       if (opts.onLoad) opts.onLoad(holder, model, asset, s);
     }),url);
@@ -448,5 +510,5 @@ const M3D = (() => {
       },()=>{});
     }
   }
-  return { releaseScenery, getLoader, load, loadAnims, cloneSkinned, cloneStatic, placeModel, scatterInstanced, safeDispose, setupSunLight, updateSunTarget };
+  return { trailFoundation, releaseScenery, getLoader, load, loadAnims, cloneSkinned, cloneStatic, placeModel, scatterInstanced, safeDispose, setupSunLight, updateSunTarget };
 })();

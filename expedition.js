@@ -29,13 +29,13 @@ function shop(d,label,offset,index){
 
  // Real textured market stall + mountain house set safely off the stair/trail corridor
  M3D.placeModel(h,'models/env/market_winter.glb',{
-  name:'Stall'+index,x:.55,y:0,z:.15,height:2.95,rotY:index===1?.16:-.06,sink:.38,doubleSide:true
+  groundFoundation:true,name:'Stall'+index,x:.55,y:0,z:.15,height:2.95,rotY:index===1?.16:-.06,sink:.38,doubleSide:true
  })
  const wx=h.position.x+4.1*Math.cos(h.rotation.y)+(-4.8)*Math.sin(h.rotation.y)
  const wz=h.position.z-4.1*Math.sin(h.rotation.y)+(-4.8)*Math.cos(h.rotation.y)
  const sy=height(wx,-wz)-h.position.y
  M3D.placeModel(h,index===0?'models/env/house_stone.glb':'models/env/house_mountain.glb',{
-  name:'ShopHouse'+index,x:4.1,y:sy,z:-4.8,height:4.4,rotY:-.22,sink:.65,doubleSide:true
+  groundFoundation:true,name:'ShopHouse'+index,x:4.1,y:sy,z:-4.8,height:4.4,rotY:-.22,sink:.65,doubleSide:true
  })
  M3D.placeModel(h,'models/props/barrel.glb',{x:-1.1,y:0,z:.82,height:.84,prop:true,sink:.18})
  M3D.placeModel(h,'models/props/crate.glb',{x:1.95,y:0,z:.95,height:.54,rotY:.4,prop:true,sink:.18})
@@ -140,7 +140,7 @@ function buildExpedition(e){
   e.task==='packs'?['Meghma timber lodge','models/env/house_timber.glb',37,7.4,4.1]:null
  if(landmark){
   const [name,url,d,offset,h]=landmark,g=trailGroup(name,d,offset)
-  M3D.placeModel(g,url,{name,height:h,rotY:-.48,sink:.27})
+  M3D.placeModel(g,url,{name,height:h,rotY:-.48,sink:.27,groundFoundation:true})
  }
  if(at===6){
   valley()

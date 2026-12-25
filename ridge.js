@@ -131,8 +131,8 @@ function groundShader(plane){
    vec3 peat=texture2D(earthTex,vMapUv*1.18).rgb;
    float centre=2.7*sin(v.y*.129+route)+1.15*sin(v.y*.23);
    float side=abs(v.x-centre);
-   float edge=1.12+.12*sin(v.y*.79)+.065*sin(v.y*2.13);
-   float shoulder=smoothstep(edge-.16,edge+.62,side);
+   float edge=1.10+.22*(peat.g-.48)+.16*sin(v.y*.41+v.x*.63)+.08*sin(v.y*1.91+v.x*.79);
+   float shoulder=smoothstep(edge-.24,edge+.68,side);
    vec3 soil=max(peat,vec3(.18,.15,.11))*vec3(.86,.80,.72);
    vec3 meadow=mix(soil,peat*vec3(.66,.92,.48)+vec3(.07,.12,.025),shoulder);
    vec3 frost=mix(soil,diffuseColor.rgb,shoulder*(1.-green*.58));
@@ -156,7 +156,7 @@ function lodges(){
  if(at===4){
   // Real textured Himalayan timber mountain lodge replacing primitive boxes
   M3D.placeModel(scene,'models/env/house_wood_ob.glb',{
-   name:'ManebhanjanLodge',x:6.2,y:height(6.2,12.8),z:-12.8,height:6.4,rotY:-.48,sink:.45
+   groundFoundation:true,name:'ManebhanjanLodge',x:6.2,y:height(6.2,12.8),z:-12.8,height:6.4,rotY:-.48,sink:.45
   })
   M3D.placeModel(scene,'models/props/bench.glb',{
    name:'LodgeBench',x:3.3,y:height(3.3,10.2),z:-10.2,height:.82,rotY:-.48,prop:true

@@ -259,6 +259,20 @@ function showFilm7(first,count,label){
  document.body.append(dialog);dialog.showModal();draw()
 }
 
+function trailSnowDrifts(length,centre,terrain,seed){
+ const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ const rows=[[],[],[]]
+ for(const side of [-1,1]){
+  for(let d=.45+rand();d<length;d+=.75+rand()*2.8){
+   // Sparse accumulations merge into the existing terrain. Each side has
+   // its own spacing, profile, depth and direction.
+   const offset=side*(1.65+rand()*.85), X=centre(d)+offset
+   const a=.26+rand()*.46, b=.055+rand()*.11,c=.48+rand()*1.12
+   rows[side<0?0:rand()<.63?1:2].push([X,terrain(X,d,true)-.022-rand()*.035,-d,a,b,c,(rand()-.5)*.85])
+  }
+ }
+ return rows
+}
 function winterTrail(e,v){
  const ridge=e.task==='tonglu'
  if(!ridge&&!['packs','panda','pond','flags','climb'].includes(e.task))return
@@ -282,25 +296,24 @@ function winterTrail(e,v){
   centers=groups.map(g=>g[0].map((_,j)=>g.reduce((s,a)=>s+a[j],0)/g.length))
  }
  const [shade,ice,sun]=centers.map(c=>c.reduce((s,x)=>s*256+Math.round(x),0))
- const stamps=[[],[],[]]
- for(let i=0;i<e.length*2;i++){
-  const d=i*.5,X=course(d)+(i%2?.12:-.12)+.045*sin(i)
-  stamps[0].push([X,height(X,d)+.016,-d,.085,.023,.157])
-  for(const k of [-1,1]){
-   const x=course(d)+k*(1.73+.14*sin(d*1.5))
-   stamps[k===1?2:1].push([x,height(x,d)-.05,-d,.42,.21+.14*Math.random(),.65])
-  }
- }
+ const stamps=trailSnowDrifts(e.length,course,height,at*113)
  stamps.forEach((rows,i)=>{
-  const mesh=new T.InstancedMesh(new T.SphereGeometry(1,9,6),surface([shade,ice,sun][i]),rows.length)
-  rows.forEach(([x,y,z,a,b,c],j)=>mesh.setMatrixAt(j,new T.Matrix4().makeScale(a,b,c).setPosition(x,y,z)))
+  if(!rows.length)return
+  const mesh=new T.InstancedMesh(new T.SphereGeometry(1,12,8),surface([shade,ice,sun][i]),rows.length)
+  const pose=new T.Object3D()
+  rows.forEach(([x,y,z,a,b,c,rot],j)=>{
+   pose.position.set(x,y,z);pose.scale.set(a,b,c);pose.rotation.y=rot;pose.updateMatrix();mesh.setMatrixAt(j,pose.matrix)
+  })
   decoration.add(mesh)
  })
  if(!ridge)return
+ // Existing roadside markers stay spaced, but caps have different depths
+ // and offsets instead of identical white cylinders marching along the bank.
  for(let d=3;d<53;d+=3){
   const g=trailGroup('Snow cap',d,-2)
   block3(g,0x818991,0,.2,0,.4,.83,.85)
-  oval(g,sun,0,.64,0,.31,.18,.57)
+  const v=.5+.5*sin(d*2.73)
+  oval(g,sun,.055*sin(d*1.47),.60+v*.035,.07*cos(d*.93),.28+.055*v,.09+.07*v,.46+.1*v)
  }
  const sign=trailGroup('Tonglu pass',7,1.94)
  sign.rotation.y=-.42
@@ -321,7 +334,7 @@ function winterTrail(e,v){
  for(let i=0;i<3;i++){
   const d=34+i*9,g=trailGroup('Ridge lodge',d,6)
   M3D.placeModel(g,lodgeModels[i%3],{
-   name:'RidgeLodge'+i,x:0,y:0,z:0,height:4.6+i*.4,rotY:-pi/2+.2*(i-1),sink:.14
+   groundFoundation:true,name:'RidgeLodge'+i,x:0,y:0,z:0,height:4.6+i*.4,rotY:-pi/2+.2*(i-1),sink:.14
   })
   const wl=new T.PointLight(0xffb45c,6,9,1.5);wl.position.set(-2.5,2.2,0);g.add(wl)
   const pole=trailGroup('Power line',d,2.75)
@@ -370,18 +383,37 @@ function stormAction(v){
  }}
  $('use').textContent=v.now.label;$('use').hidden=false
 }
+// Each snowflake has a separate phase, speed, depth, and lateral drift.
+// Randomized initial positions avoid the repeating golden-ratio lattice.
+function stormFlakes(t,w,h,p,q){
+ const count=Math.min(particles.length,Math.round([290,490,760][q]*(.28+.72*p)))
+ const groups=[[],[],[]],gust=Math.sin(t*1.31)*.08+Math.sin(t*.49)*.10
+ const wrap=n=>n-Math.floor(n)
+ for(let i=0;i<count;i++){
+  const [a,b,r,phase]=particles[i],j=Math.min(2,Math.floor(r*3))
+  const depth=.22+r*r, waver=Math.sin(t*(.75+r)+phase),cross=Math.cos(t*.87+phase)
+  const x=wrap(a+t*(.12+.55*depth)+.04*waver+gust*depth)*w
+  const y=wrap(b+t*(.055+.20*depth)+.018*cross)*h
+  const unit=Math.min(1.35,Math.max(.55,h/680)),length=unit*(1.0+7.5*r*r)*(.65+.4*p)
+  const dx=length*(.65+.24*waver+.14*gust),dy=length*(.53+.33*cross)
+  groups[j].push([x,y,dx,dy])
+ }
+ return groups
+}
 function blowingSnow(t,w,h,p){
  snow.clearRect(0,0,w,h)
- snow.fillStyle='rgba(206,224,242,'+p*(.24+.07*sin(t*3))+')';snow.fillRect(0,0,w,h)
- for(let j=1;j<=3;j++){
-  snow.beginPath();snow.lineWidth=j*.73;snow.strokeStyle='rgba(255,255,255,'+p*.68+')'
-  for(let i=0;i<410;i++){
-   const x=((i*.61803+t*(.55+j*.21+.06*sin(i))+sin(t*2)*.12)%1)*w
-   const y=((i*.31791+j*.13+t*(.16+.06*cos(i)))%1)*h
-   snow.moveTo(x,y);snow.lineTo(x+5*j,y+1.6*j)
+ snow.fillStyle='rgba(206,224,242,'+p*(.11+.035*sin(t*1.4))+')';snow.fillRect(0,0,w,h)
+ const groups=stormFlakes(t,w,h,p,renderQuality())
+ snow.lineCap='round'
+ for(let j=0;j<3;j++){
+  snow.beginPath();snow.lineWidth=[.85,1.22,1.75][j]
+  snow.strokeStyle='rgba(245,249,255,'+p*[.23,.40,.60][j]+')'
+  for(const [x,y,dx,dy] of groups[j]){
+   snow.moveTo(x,y);snow.lineTo(x+dx,y+dy)
   }
   snow.stroke()
  }
+ snow.lineCap='butt'
  return true
 }
 
