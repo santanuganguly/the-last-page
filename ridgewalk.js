@@ -622,6 +622,11 @@ function highCountry(v,e){
   v.people.push({p,d,id,name,lines,side:j?-1:1,step:0,rest:j?1:3,walk:0,shadow:put(decoration,new T.PlaneGeometry(.8,.65),shadowMat,0,0,0)})
  }
 }
+function visitorLookIntent(actorX,actorD,playerX,playerD,heading){
+ const dx=playerX-actorX,dz=actorD-playerD,distance=Math.hypot(dx,dz)
+ const rel=Math.atan2(Math.sin(Math.atan2(dx,dz)-heading),Math.cos(Math.atan2(dx,dz)-heading))
+ return {near:distance<2.45,head:distance<2.8?Math.max(-.72,Math.min(.72,rel))*.65:0}
+}
 function ridgeWeather(v,dt){
  const t=elapsed
  v.clouds.forEach(o=>{o.visible=false})
@@ -638,15 +643,13 @@ function ridgeWeather(v,dt){
   const distance=abs(o.d-dist)
   const skip=distance>9&&o.animationTime<1/budget().hz
   o.shadow.visible=p.visible=distance<=budget().radius&&!(v.breakTime&&abs(o.d-dist)<3)
-  const greet=abs(o.d-dist)<2.7&&!v.storm?.locked&&o.bye!==true
   if(abs(o.d-dist)>3.2)o.bye=false
   o.sideOffset??=side*1.06
   o.sideOffset=approachValue(o.sideOffset,side*1.06,dt*.58)
   if((o.rest-=dt)<-7)o.rest=2.4+Math.random()*3
-  const walk=!o.action&&!greet&&!v.storm?.locked&&o.rest<0&&o.d>-.8
+  const walk=!o.action&&!v.storm?.locked&&o.rest<0&&o.d>-.8
   o.walk+=(Number(walk)-o.walk)*min(1,dt*7)
   const pace={Tara:.91,Dev:.84,Mira:.71}[o.name]
-  const oldD=o.d
   o.d-=dt*pace*o.walk
   p.userData.stride=1.18*p.scale.y
   const wantedX=course(o.d)+boundNPCOffset(o.sideOffset),wantedZ=-o.d
@@ -656,25 +659,31 @@ function ridgeWeather(v,dt){
   o.sideOffset=resolved.x-course(o.d)
   const moved=hypot(resolved.x-oldX,resolved.z-oldZ)
   o.step+=moved*2*pi/p.userData.stride
-  const poseWalk=clamp(moved/max(.005,dt)/.9,0,1)
-  const X=resolved.x
+  const actualGait=clamp(moved/max(.005,dt)/.9,0,1)
+  o.gait=(o.gait||0)+(actualGait-(o.gait||0))*(1-Math.exp(-dt*8))
+  const poseWalk=o.gait,X=resolved.x
   p.position.set(X,height(X,o.d),-o.d)
   o.shadow.position.copy(p.position);o.shadow.position.y+=.023;o.shadow.rotation.x=-pi/2
   const normal=Math.atan2(course(o.d-1)-course(o.d),1)
-  const direction=greet?Math.atan2(x-X,o.d-dist):normal
-  p.rotation.y+=Math.atan2(sin(direction-p.rotation.y),cos(direction-p.rotation.y))*min(1,dt*5)
+  // Face the direction of travel, never pivot the whole body toward
+  // the camera whenever the player walks forward or backward.
+  p.rotation.y+=Math.atan2(sin(normal-p.rotation.y),cos(normal-p.rotation.y))*(1-Math.exp(-dt*4.5))
+  const look=visitorLookIntent(X,o.d,x,dist,p.rotation.y)
+  const greet=look.near&&!v.storm?.locked&&o.bye!==true
+  o.headLook=(o.headLook||0)+(look.head-(o.headLook||0))*(1-Math.exp(-dt*4))
+
   if(skip||!p.visible&&!o.action)continue
   o.animationTime=0
   pole10(p,o.step,poseWalk)
   p.rig.head.rotation.set(0,0,0)
-  p.rig.head.rotation.y+=.23*sin(t*.88+side)
+  p.rig.head.rotation.y+=o.headLook+.09*sin(t*.88+side)
   if(greet&&!o.wasNear)o.hello=t
   o.wasNear=greet
   const age=t-(o.hello??-20)
-  const wave=greet?smooth(0,.62,age)*(1-smooth(2.15,3.04,age)):0
+  const wave=greet&&poseWalk<.12&&!o.action?smooth(0,.62,age)*(1-smooth(2.15,3.04,age)):0
   const ease=1-Math.exp(-dt*8)
   o.waving=(o.waving||0)+(wave-(o.waving||0))*ease
-  const busy=greet||v.storm?.locked||!p.visible
+  const busy=v.storm?.locked||!p.visible
   if(busy&&o.action){finishBreak(v,o.action);o.action=null}
   if(!busy&&o.rest>0&&o.walk<.1&&!o.rested){
    o.rested=true
@@ -690,11 +699,11 @@ function ridgeWeather(v,dt){
 }
 function visitTourists(v){
  if(v.now||v.build||v.breakTime||near||onTimer)return
- const o=v.people.find(a=>!a.bye&&abs(a.d-dist)<2.7)
+ const o=v.people.find(a=>!a.bye&&a.physicsReady&&Math.hypot(a.p.position.x-x,a.d-dist)<2.45)
  if(!o)return
  v.now={label:'Say hi to '+o.name,fn:()=>{
   audio();keys={};joy=[0,0];closeBreaks()
-  const sceneState=v.talk={o,hidden:[],d:dist,filter:$('world').style.filter}
+  const sceneState=v.talk={o,hidden:[],d:dist,filter:$('world').style.filter,visitorPosition:o.p.position.clone(),visitorHeading:o.p.rotation.y}
   for(const item of [...party,...groundDiscs,...v.people.flatMap(a=>[a.p,a.shadow]),walkingRig,v.dog?.base]){
    if(item?.visible){sceneState.hidden.push(item);item.visible=false}
   }
@@ -716,6 +725,7 @@ function visitTourists(v){
     p.visible=false;p.rig.facePose(zeros,0,0,0,0,0,0);p.pose(0)
    }
    for(const item of sceneState.hidden)item.visible=true
+   o.p.position.copy(sceneState.visitorPosition);o.p.rotation.y=sceneState.visitorHeading
    o.bye=true;o.rest=-1;o.waving=0;o.checking=0;o.wasNear=false
    v.talk=null;visual='trail';mode='walk';document.body.dataset.mode=mode
    document.body.classList.remove('cinema')

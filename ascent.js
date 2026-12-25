@@ -6,37 +6,49 @@ function loadHills(){return alpineData.map(row=>{
  t.anisotropy=4;return t
 })}
 let dawnLevel={value:1},alpineSun
+let skyClimate={cloud:{value:.20},storm:{value:0},time:{value:0},flash:{value:0},detail:{value:1},sun:{value:new V(-.64,.58,-.42).normalize()}}
 function buildSky(){
  cam.far=1320;cam.updateProjectionMatrix()
  const dark=at===11||at===15
  dawnLevel={value:at===17?.2:1}
+ const start=typeof cinematicClimate==='function'?cinematicClimate(at,eventNow?.task,0,0):{storm:dark?.7:0,cloud:dark?.85:.22}
+ skyClimate={cloud:{value:start.cloud},storm:{value:start.storm},time:{value:0},flash:{value:0},detail:{value:renderQuality()},sun:{value:sunDir.clone().normalize()}}
  const sky=new T.Mesh(new T.SphereGeometry(990,48,24),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,
-  uniforms:{dawn:dawnLevel,storm:{value:dark?1:0},morning:{value:at===17?1:0}},
+  uniforms:{dawn:dawnLevel,storm:skyClimate.storm,cloud:skyClimate.cloud,airTime:skyClimate.time,flash:skyClimate.flash,sunDirection:skyClimate.sun},
   vertexShader:`varying vec3 ray;
   void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`
-  varying vec3 ray; uniform float dawn,storm,morning;
+  varying vec3 ray; uniform float dawn,storm,cloud,airTime,flash;uniform vec3 sunDirection;
   float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.103,.137,.097));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float noise(vec2 v){vec2 a=floor(v),t=fract(v);t=t*t*(3.-2.*t);
     return mix(mix(hash(a),hash(a+vec2(1,0)),t.x),mix(hash(a+vec2(0,1)),hash(a+1.),t.x),t.y);}
   void main(){
     vec3 n=normalize(ray);
     float h=clamp(n.y,0.,1.);
-    vec3 col=mix(vec3(.96,.82,.65),vec3(.05,.22,.43),smoothstep(-.05,.86,h));
-    col=mix(col,vec3(.016,.079,.2),.65*h);
-    vec3 sun=normalize(mix(vec3(-.86,.56,-.58),vec3(-.24,.20+.31*dawn,-1.),morning));
+    vec3 sunny=mix(vec3(.89,.82,.70),vec3(.10,.32,.58),smoothstep(-.04,.88,h));
+    vec3 col=mix(sunny,vec3(.23,.34,.43)+vec3(.13,.10,.08)*(1.-h),storm*.72);
+    vec3 sun=normalize(sunDirection);
     float d=length(n-sun);
-    col=mix(col,vec3(.017,.038,.105)+vec3(.41,.09,.035)*exp(-4.*h),1.-dawn);
-    vec2 p=n.xz/max(.12,h+.08)*vec2(2.,6.);
+    col=mix(col,vec3(.022,.047,.12)+vec3(.43,.15,.06)*exp(-4.*h),1.-dawn);
+    // Wind carries the same cloud field continuously across the sky. Cover
+    // controls thickness and blocking of the sun rather than a flat tint.
+    vec2 p=n.xz/max(.12,h+.10)*vec2(2.1,5.4)+vec2(airTime*.018,airTime*.007);
     float c=.52*noise(p)+.27*noise(2.17*p)+.13*noise(4.24*p)+.08*noise(9.4*p);
-    col=mix(col,vec3(1.,.87,.78)*(.32+dawn*.68),smoothstep(.42,.78,c)*.48);
-    col+=vec3(1.,.38,.1)*(exp(-d*4.)*.78+exp(-d*19.)*2.);
-    col+=vec3(2.,1.6,.83)*(1.-smoothstep(.028,.032,d));
-    col=mix(col,vec3(.11,.17,.25)+.12*c,storm);
+    float threshold=mix(.72,.26,cloud);
+    float cover=smoothstep(threshold-.13,threshold+.13,c);
+    float cloudLight=smoothstep(.27,.77,c);
+    vec3 cloudColor=mix(vec3(.77,.81,.82),vec3(.98,.94,.85),cloudLight);
+    cloudColor=mix(cloudColor,vec3(.19,.24,.31)+.15*cloudLight,storm*.89);
+    cloudColor=mix(cloudColor,vec3(.11,.15,.24),1.-dawn);
+    col=mix(col,cloudColor,cover*mix(.60,.97,cloud));
+    float visibility=(1.-cover*.93)*(1.-storm*.85);
+    col+=vec3(1.,.56,.24)*(exp(-d*4.)*.46+exp(-d*19.)*1.5)*visibility*dawn;
+    col+=vec3(2.1,1.75,1.18)*(1.-smoothstep(.021,.029,d))*visibility*dawn;
+    col+=flash*vec3(.45,.58,.77)*(.40+.60*cover);
     float star=smoothstep(.993,.9999,hash(floor(n.xz*330.)))*smoothstep(.1,.55,h);
     float moon=length(n-normalize(vec3(-.25,.54,-1.)));
-    vec3 night=vec3(.003,.009,.032)+vec3(.019,.036,.068)*(1.-h)+vec3(.46,.68,1.)*(star+.28*exp(-moon*6.)+1.-smoothstep(.032,.035,moon));
+    vec3 night=vec3(.003,.009,.032)+vec3(.019,.036,.068)*(1.-h)+vec3(.46,.68,1.)*(star+.28*exp(-moon*6.)+1.-smoothstep(.032,.035,moon))*(1.-cover*.87)+cover*vec3(.055,.075,.11)+flash*vec3(.32,.42,.62);
     col=mix(night,col,smoothstep(.04,.2,dawn));
     gl_FragColor=vec4(col,1.);
     #include <colorspace_fragment>
@@ -58,11 +70,28 @@ function buildPeaks(dark){
   // Real-time lit StandardMaterial so Himalayan peaks receive directional sun/dawn/storm lighting
   const mat=new T.MeshStandardMaterial({map:hillTextures[tier],roughness:.95,metalness:0,side:T.DoubleSide,fog:false})
   mat.onBeforeCompile=sh=>{
-   sh.uniforms.dawn=dawnLevel;sh.uniforms.storm={value:dark?1:0}
-   sh.fragmentShader='uniform float dawn,storm;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+   sh.uniforms.dawn=dawnLevel;sh.uniforms.storm=typeof skyClimate==='undefined'?{value:dark?1:0}:skyClimate.storm;sh.uniforms.cloud=typeof skyClimate==='undefined'?{value:.2}:skyClimate.cloud;sh.uniforms.haze={value:.055+(2-tier)*.028};sh.uniforms.peakDetail=typeof skyClimate==='undefined'?{value:0}:skyClimate.detail
+   sh.uniforms.peakRock={value:typeof rockMap==='undefined'?null:rockMap};sh.uniforms.peakSnow={value:typeof snowMap==='undefined'?null:snowMap}
+   sh.vertexShader='varying vec3 vPeakPosition;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vPeakPosition=position;')
+   sh.fragmentShader='uniform float dawn,storm,cloud,haze,peakDetail;uniform sampler2D peakRock,peakSnow;varying vec3 vPeakPosition;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
     #include <map_fragment>
+    // Keep the original mountain photograph's rock/snow boundaries while
+    // layering the game's own repeating terrain textures in metre-space.
+    // One extra filtered lookup on Low; a second on Medium/High.
+    vec2 grainUV=vec2(vPeakPosition.x*.083+vPeakPosition.z*.037,
+                     vPeakPosition.y*.11-vPeakPosition.z*.041);
+    float rockGrain=dot(texture2D(peakRock,grainUV).rgb,vec3(.299,.587,.114));
+    float snowGrain=rockGrain;
+    if(peakDetail>.5)snowGrain=dot(texture2D(peakSnow,grainUV*.57).rgb,vec3(.299,.587,.114));
+    float snowMask=smoothstep(.22,.72,dot(diffuseColor.rgb,vec3(.299,.587,.114)));
+    float detail=mix(rockGrain,snowGrain,snowMask);
+    diffuseColor.rgb*=.80+.39*detail;
     diffuseColor.rgb*=mix(vec3(.24,.30,.48),vec3(1.08),dawn);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.28,.36),storm*.92);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.38,.47),storm*.38);
+   `).replace('#include <opaque_fragment>',`
+    // A little aerial perspective lifts remote shaded ridges out of black.
+    outgoingLight=mix(outgoingLight,vec3(.32,.41,.48)*mix(.15,1.,dawn),clamp(haze+cloud*.12+storm*.09,0.,.36));
+    #include <opaque_fragment>
    `)
   }
   const q=renderQuality(),jump=q===0?4:software||q===1?2:1

@@ -4,11 +4,14 @@
 const trailAir={time:{value:0},strength:{value:.15}}
 function cinematicClimate(theme,task,t,whiteout=0){
  const wet=['shops','jaubari','wood','tent'].includes(task)
- const storm=Math.max(whiteout,theme===11||theme===15?.68:wet?.54:0)
+ const wave=.5+.5*Math.sin(t*.113+theme*.67)
+ const storm=Math.max(whiteout,theme===11||theme===15?.56+.21*wave:wet?.22+.52*wave:0)
+ const cloud=Math.min(1,Math.max(.14+.25*wave,storm*.88+.17))
+ const rain=wet?Math.max(0,Math.min(1,(storm-.24)/.48)):0
  const gust=.5+.5*Math.sin(t*.63+.55*Math.sin(t*.23))
  const wind=Math.min(1,.17+.25*gust+storm*(.34+.24*gust))
  const winter=theme>=11||['tonglu','pond','flags'].includes(task)
- return {wet,storm,wind,gust,winter}
+ return {wet,storm,wind,gust,winter,cloud,rain}
 }
 function windTreeMaterial(mat,local){
  const m=mat.clone(),previous=mat.onBeforeCompile
@@ -75,7 +78,14 @@ function makeCinematicWeather(v){
  const bolt=new T.LineSegments(boltGeometry,new T.LineBasicMaterial({color:0xd6e6ff,transparent:true,opacity:0,depthWrite:false}))
  bolt.name='Distant lightning';bolt.visible=false;bolt.frustumCulled=false;decoration.add(bolt)
  const baseSun=scene.userData.cinematicSunBase??=sunLight.intensity
- return {leafMesh,leaves,pose,shafts,bolt,baseSun,seed:at*1247+631,t:0,nextFlash:7.8+at*.29,flashAge:9,thunderAt:Infinity,
+ const baseColor=scene.userData.cinematicSunColor??=sunLight.color.clone()
+ const baseFog=scene.fog?.color.clone()
+ const fogDensity=scene.fog?.density||0
+ if(baseFog)scene.userData.cinematicFogBase={color:baseFog,density:fogDensity}
+ const hemi=scene.children.find(o=>o.isHemisphereLight)
+ const hemiColor=hemi?.color.clone(),hemiBase=hemi?.intensity
+ if(hemi)scene.userData.cinematicHemiBase={hemi,color:hemiColor,intensity:hemiBase}
+ return {leafMesh,leaves,pose,shafts,bolt,baseSun,baseColor,baseFog,fogDensity,hemi,hemiColor,hemiBase,cloudTint:new T.Color(0xc4d5ea),fogTint:new T.Color(0xa8bdcb),seed:at*1247+631,t:0,nextFlash:7.8+at*.29,flashAge:9,thunderAt:Infinity,
   axes:new T.Matrix4(),toward:new V(),right:new V(),normal:new V()}
 
 }
@@ -136,7 +146,18 @@ function updateCinematicWeather(v,dt){
  const {flash,thunder,strike}=lightningState(s,c,dt,reduced)
  if(strike&&!reduced)placeLightning(s)
  s.bolt.visible=flash>.14;s.bolt.material.opacity=Math.min(.84,flash*1.45)
- sunLight.intensity=s.baseSun*(1-.30*c.storm)+flash*2.2
+ // Weather, sky, sun, ambient fill and visibility share this envelope.
+ sunLight.intensity=s.baseSun*(1-.58*c.cloud-.10*c.storm)+flash*2.2
+ sunLight.color.copy(s.baseColor).lerp(s.cloudTint,c.cloud*.62)
+ if(s.hemi){s.hemi.color.copy(s.hemiColor).lerp(s.cloudTint,c.storm*.28);s.hemi.intensity=s.hemiBase*(1-.12*c.storm)+flash*.24}
+ if(scene.fog&&s.baseFog&&!(v.storm?.power>0||v.storm?.locked)&&eventNow.task!=='loop'){
+  scene.fog.color.copy(s.baseFog).lerp(s.fogTint,c.cloud*.25+c.storm*.19)
+  scene.fog.density=s.fogDensity+.006*c.cloud+.009*c.storm
+ }
+ if(typeof skyClimate!=='undefined'){
+  skyClimate.cloud.value=c.cloud;skyClimate.storm.value=c.storm;skyClimate.time.value=elapsed
+  skyClimate.flash.value=flash;skyClimate.sun.value.copy(sunDir);skyClimate.detail.value=q
+ }
  if(thunder)distantThunder(c.storm)
  // Keep the storm leaves and trees responding to the same gust.
  const count=(c.winter?[5,11,20]:[14,30,56])[q]
@@ -169,11 +190,16 @@ function updateCinematicWeather(v,dt){
   if(right.lengthSq()<1e-6)right.set(1,0,0);else right.normalize()
   normal.crossVectors(right,axis).normalize();axes.makeBasis(right,axis,normal)
   beam.quaternion.setFromRotationMatrix(axes)
-  beam.material.uniforms.strength.value=(q===0?.042:.075)*daylight*(1-.82*c.storm)*Math.min(1,(24-distance)/6)
+  beam.material.uniforms.strength.value=(q===0?.042:.075)*daylight*(1-.88*c.cloud)*Math.min(1,(24-distance)/6)
  }
 }
 function resetCinematicWeather(){
  trailAir.strength.value=.15
  if(typeof scene!=='undefined'&&scene?.userData?.cinematicSunBase!==undefined&&typeof sunLight!=='undefined'&&sunLight)
-  sunLight.intensity=scene.userData.cinematicSunBase
+  {sunLight.intensity=scene.userData.cinematicSunBase; if(scene.userData.cinematicSunColor)sunLight.color.copy(scene.userData.cinematicSunColor)}
+ if(typeof scene!=='undefined'&&scene?.userData){
+  const f=scene.userData.cinematicFogBase,h=scene.userData.cinematicHemiBase
+  if(f&&scene.fog){scene.fog.color.copy(f.color);scene.fog.density=f.density}
+  if(h){h.hemi.color.copy(h.color);h.hemi.intensity=h.intensity}
+ }
 }

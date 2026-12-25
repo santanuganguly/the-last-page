@@ -226,7 +226,7 @@ function weatherFX(t){
  if(expedition.wind)expedition.wind.value=t+.39*sin(t*1.17)
  if(!wet)return false
  snow.clearRect(0,0,w,h)
- const amount=eventNow.task==='jaubari'?smooth(0,12,dist):1
+ const amount=(eventNow.task==='jaubari'?smooth(0,12,dist):1)*(expedition.airClimate?.rain??.6)
  snow.strokeStyle='rgba(190,220,241,.33)';snow.lineWidth=.92
  snow.beginPath()
  for(let i=0;i<430*amount*[.30,.6,1][renderQuality()];i++){
@@ -247,7 +247,7 @@ function trailLife(e){
    src.loop=true;level.value=.001;src.start()
    v.rain=level;v.shower=src
   }
-  scene.fog.density+=.009
+  scene.fog.density=trailIdentity(at,e.task).density+.009
   $('world').style.filter='saturate(.84) brightness(.91)'
  }
  if(e.task==='panda'||e.task==='wood'){
