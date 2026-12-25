@@ -165,6 +165,7 @@ function initScene(){
  plane.setAttribute('color',new T.Float32BufferAttribute(colors,3));plane.computeVertexNormals()
  floorLOD=terrainLevels(plane,plane.parameters.widthSegments,plane.parameters.heightSegments)
  groundShader(plane)
+ buildTrailGrass(plane)
  if(software){snowMap.anisotropy=1;rockMap.anisotropy=1;bump.anisotropy=1}
  // Real textured granite boulders & rocks (0 A.D. + Objaverse CC-BY/CC-BY-SA)
  const rockGroups={big:[],large:[],med:[],small:[],alt:[]}

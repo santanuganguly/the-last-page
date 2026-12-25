@@ -111,3 +111,9 @@ Real Textured 3D Character & Environment Overhaul
   - Broom by JmPrsh153 (https://sketchfab.com/3d-models/3c16a94db7bd4ea8946896824a46b193), shaft re-aligned vertically in Blender
   - Trekking pole (models/props/trekking_pole.glb), BVH-fitted shoulder/sternum/hip straps (PackRig), Nisha first-aid pouch, and donkey wool saddle blanket/panniers/girth (SaddleGear) created and rigged in Blender 5.2
   - Low poly rock by ericdraw (https://sketchfab.com/3d-models/ef88685dfc8c4942ab1c995b07fd10a2)
+
+
+Wind-reactive procedural grass
+Soil Studio by mohamedachrefelouafi (Chiro Visuals), MIT, © 2026. Adapted from the GPU-instanced grass at commit b236b2a, used in the Patch Soil and grass demo. The game retains its own trail geometry and textures. Full upstream notice: licenses/SOIL-STUDIO-MIT.txt.
+https://github.com/achrefelouafi/GrassSystemThreeJS/tree/b236b2a
+https://patch.gg/patch/soil-and-grass

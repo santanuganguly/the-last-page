@@ -836,6 +836,7 @@ function update(dt){
   })
  }
  updateCinematicWeather(expedition,dt)
+ updateTrailGrass()
  updateDetail()
  ren.render(scene,cam)
 }
