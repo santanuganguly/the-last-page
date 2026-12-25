@@ -402,6 +402,9 @@ const M3D = (() => {
           }
           mat.userData.clonedOwned = true;
         }
+        if(opts.canopy&&typeof windTreeMaterial==='function'){
+          const previous=mat;mat=windTreeMaterial(mat,part.local);if(previous!==part.mat&&previous.userData.clonedOwned)previous.dispose();
+        }
         const im = new T.InstancedMesh(part.geo, mat, instances.length);
         im.castShadow = opts.castShadow !== false;
         im.receiveShadow = opts.receiveShadow !== false;

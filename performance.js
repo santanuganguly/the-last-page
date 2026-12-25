@@ -5,7 +5,28 @@ const budgets = [
   {shadow:2048, radius:76, density:1, forestRadius:135, forestDensity:1, hz:24, near:24, far:51}
 ]
 let adaptiveTier=2, resolutionScale=1, frameCount=0, frameSum=0, fastWindows=0
-const renderQuality = () => Math.min(adaptiveTier, Math.max(0, Math.min(2, save.quality|0)))
+// Browser capability hints, not screen orientation, select the automatic
+// asset budget. Touchscreen PCs with fine pointers stay desktop by default.
+function chooseDeviceQuality({mobile=false,coarse=false,touch=0,shortEdge=1080,cores=0,memory=0}={}){
+ const handheld=mobile||coarse&&touch>0&&shortEdge<=1200
+ if(!handheld)return {kind:'desktop',quality:2}
+ const strong=cores>=6&&memory>=6&&shortEdge>=430
+ return {kind:'mobile',quality:strong?1:0}
+}
+let detectedDevice
+function currentDeviceQuality(){
+ if(detectedDevice)return detectedDevice
+ if(typeof navigator==='undefined')return {kind:'desktop',quality:2}
+ const n=navigator,screenSize=typeof screen==='undefined'?{width:innerWidth,height:innerHeight}:screen
+ return detectedDevice=chooseDeviceQuality({
+  mobile:!!n.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(n.userAgent||'')||(n.platform==='MacIntel'&&n.maxTouchPoints>1),
+  coarse:typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,
+  touch:n.maxTouchPoints||0,shortEdge:Math.min(screenSize.width,screenSize.height),
+  cores:n.hardwareConcurrency||0,memory:n.deviceMemory||0
+ })
+}
+const selectedQuality=()=>save.qualityMode==='auto'?currentDeviceQuality().quality:Math.max(0,Math.min(2,save.quality|0))
+const renderQuality = () => Math.min(adaptiveTier, selectedQuality())
 const budget = () => budgets[renderQuality()]
 function sharpPixelRatio(width,height,dpr,mobile,software,q,scale=1){
  const area=Math.max(1,width*height)

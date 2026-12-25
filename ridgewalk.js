@@ -9,9 +9,6 @@ function independentWalk(e,id,i,dt){
   phase:Math.random(),wait:rand(0,.74),until:0,drift:0,tempo:1}
  const actor=party[id]
  h.p=actor
- const yieldSide=npcYield(h,actor,h.d,h.side,dt)
- const yielding=yieldSide!==null
- if(yielding&&h.action){finishBreak(v,h.action);h.action=null}
  if(!fixed){
   h.wait-=dt;h.until-=dt
   if(h.until<=0){
@@ -20,13 +17,13 @@ function independentWalk(e,id,i,dt){
   }
   const cap=i>=2?team[i-2].d-1.27:end
   let goal=h.pace*h.tempo*(onSteps(h.d)?.84:1)*clamp((cap-h.d)*1.6,0,1)
-  if(h.action||h.wait>0||v.storm?.locked||yielding||h.scenicPause)goal=0
+  if(h.action||h.wait>0||v.storm?.locked||h.scenicPause)goal=0
 
   h.speed+=clamp(goal-h.speed,-3*dt,2.7*dt)
   h.d=min(end,cap,h.d+h.speed*dt)
   const width=(at===8||at===4)&&h.d<24?.85:1
-  h.side=approachValue(h.side,yielding?yieldSide:(lane+h.drift)*width,dt*(yielding?NPC_YIELD_SPEED:.58))
- }else h.side=approachValue(h.side,yielding?yieldSide:-.86,dt*(yielding?NPC_YIELD_SPEED:.58))
+  h.side=approachValue(h.side,(lane+h.drift)*width,dt*.58)
+ }else h.side=approachValue(h.side,-.86,dt*.58)
  const proposedX=course(h.d)+boundNPCOffset(h.side),proposedZ=-h.d
  const oldX=h.physicsReady?actor.position.x:proposedX,oldZ=h.physicsReady?actor.position.z:proposedZ
  const resolved=moveNPCSolid(oldX,oldZ,proposedX,proposedZ,.43,actor)
@@ -34,12 +31,10 @@ function independentWalk(e,id,i,dt){
  h.physicsReady=true
  if(Math.hypot(resolved.x-oldX,resolved.z-oldZ)<.01&&h.speed>.1)h.speed=Math.max(0,h.speed-dt*3)
  const d=h.d,dx=resolved.x-oldX,dz=-d-oldZ
- const normal=scenicHeading(h,pi-Math.atan2(course(d+1)-course(d),1))
- const angle=yielding&&hypot(dx,dz)>.01?passingHeading(normal,Math.atan2(dx,dz),true):normal
+ const angle=scenicHeading(h,pi-Math.atan2(course(d+1)-course(d),1))
  actor.position.set(resolved.x,height(resolved.x,d),-d)
  actor.rotation.y=v.walkers[id]?.angle??angle
- if(yielding){h.next=max(h.next??0,1.2);actor.userData.setAction(null)}
- else if(!h.scenicPause)companionBreak(v,h,id,i,dt,fixed)
+ if(!h.scenicPause)companionBreak(v,h,id,i,dt,fixed)
  const distance=abs(d-dist)
  if(distance>budget().radius&&!h.action){actor.visible=false;groundDiscs[id].visible=false;return}
  h.poseAge=(h.poseAge||0)+dt
@@ -646,12 +641,9 @@ function ridgeWeather(v,dt){
   const greet=abs(o.d-dist)<2.7&&!v.storm?.locked&&o.bye!==true
   if(abs(o.d-dist)>3.2)o.bye=false
   o.sideOffset??=side*1.06
-  const yieldSide=npcYield(o,p,o.d,o.sideOffset,dt,true,-1)
-  const yielding=yieldSide!==null
-  if(yielding&&o.action){finishBreak(v,o.action);o.action=null}
-  o.sideOffset=approachValue(o.sideOffset,yielding?yieldSide:side*1.06,dt*(yielding?NPC_YIELD_SPEED:.58))
+  o.sideOffset=approachValue(o.sideOffset,side*1.06,dt*.58)
   if((o.rest-=dt)<-7)o.rest=2.4+Math.random()*3
-  const walk=!o.action&&!greet&&!yielding&&!v.storm?.locked&&o.rest<0&&o.d>-.8
+  const walk=!o.action&&!greet&&!v.storm?.locked&&o.rest<0&&o.d>-.8
   o.walk+=(Number(walk)-o.walk)*min(1,dt*7)
   const pace={Tara:.91,Dev:.84,Mira:.71}[o.name]
   const oldD=o.d
@@ -664,12 +656,12 @@ function ridgeWeather(v,dt){
   o.sideOffset=resolved.x-course(o.d)
   const moved=hypot(resolved.x-oldX,resolved.z-oldZ)
   o.step+=moved*2*pi/p.userData.stride
-  const poseWalk=yielding?clamp(moved/max(.005,dt)/.9,0,1):o.walk
+  const poseWalk=clamp(moved/max(.005,dt)/.9,0,1)
   const X=resolved.x
   p.position.set(X,height(X,o.d),-o.d)
   o.shadow.position.copy(p.position);o.shadow.position.y+=.023;o.shadow.rotation.x=-pi/2
   const normal=Math.atan2(course(o.d-1)-course(o.d),1)
-  const direction=yielding?(moved>.005?passingHeading(normal,Math.atan2(X-oldX,-o.d-oldZ),true):normal):greet?Math.atan2(x-X,o.d-dist):normal
+  const direction=greet?Math.atan2(x-X,o.d-dist):normal
   p.rotation.y+=Math.atan2(sin(direction-p.rotation.y),cos(direction-p.rotation.y))*min(1,dt*5)
   if(skip||!p.visible&&!o.action)continue
   o.animationTime=0
@@ -679,10 +671,10 @@ function ridgeWeather(v,dt){
   if(greet&&!o.wasNear)o.hello=t
   o.wasNear=greet
   const age=t-(o.hello??-20)
-  const wave=greet&&!yielding?smooth(0,.62,age)*(1-smooth(2.15,3.04,age)):0
+  const wave=greet?smooth(0,.62,age)*(1-smooth(2.15,3.04,age)):0
   const ease=1-Math.exp(-dt*8)
   o.waving=(o.waving||0)+(wave-(o.waving||0))*ease
-  const busy=greet||yielding||v.storm?.locked||!p.visible
+  const busy=greet||v.storm?.locked||!p.visible
   if(busy&&o.action){finishBreak(v,o.action);o.action=null}
   if(!busy&&o.rest>0&&o.walk<.1&&!o.rested){
    o.rested=true

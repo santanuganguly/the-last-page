@@ -206,7 +206,8 @@ function drawLight(flash){
  lamp.target.position.set(0,-.336,-1).applyQuaternion(cam.quaternion).add(lamp.position)
  lamp.intensity=lampOn?48:0
  if(typeof sunLight!=='undefined'&&sunLight)M3D.updateSunTarget(sunLight,cam.position,sunDir)
- for(let [j,o] of flagCloth.entries())o.rotation.x=-.32+.29*sin(elapsed*4+j*.64)+.1*sin(elapsed*10+j)
+ const gust=expedition?.airClimate?.wind??.25
+ for(let [j,o] of flagCloth.entries())o.rotation.x=-.26+(.13+.29*gust)*sin(elapsed*4+j*.64)+.08*gust*sin(elapsed*10+j)
 }
 function panorama(){
  $('vista').hidden=true

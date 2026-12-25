@@ -19,22 +19,20 @@ vm.runInContext(`
   }
   assert(-p.z>25)
  }
- // A player at either edge forces the NPC toward the opposite inside lane.
+ // Nearby player has no special lane-changing effect.
  for(const offset of [-.9,0,.9]){
-  const state={}
-  const d=12,pd=11,playerX=centre(pd)+offset,actorX=centre(d)
-  const side=planYield(state,actorX,d,playerX,pd,centre,
-   tx=>solveNPCMotion(w,actorX,-d,tx,-d,r,centre,[circleCollider(playerX,-pd,.42)]).x,.1)
-  if(side!==null){assert(Math.abs(side)<=NPC_LANE_LIMIT);if(offset!==0)assert(Math.sign(side)===-Math.sign(offset))}
-  else assert(Math.abs(offset)>=.9,'existing gap can already be adequate')
+  const d=12,actorX=centre(d),playerD=9.5
+  const q=solveNPCMotion(w,actorX,-d,centre(d+.1),-d-.1,r,centre,[circleCollider(centre(playerD)+offset,-playerD,.42)])
+  assert(Math.abs(q.x-centre(d+.1))<.001)
+  assert(Math.abs(q.z+d+.1)<.001)
  }
  // Player and another NPC temporarily block the shoulder. Recovery cannot
- // push the yielding hiker past the lane boundary.
+ // push the hiker past the lane boundary.
  let p={x:centre(14)+.99,z:-14}
  for(let i=0;i<30;i++){
   const other=[circleCollider(centre(14)+.51,-14,.42),circleCollider(centre(14)-.63,-14,.43)]
   p=solveNPCMotion(w,p.x,p.z,centre(14)+4,-14,r,centre,other)
   assert(inLane(p))
  }
- console.log('Curved rail corridor, both edge targets, opposite yielding and crowded shoulder recovery passed.')
+ console.log('Curved rail corridor, both edge targets, no proximity-driven sidesteps and crowded shoulder recovery passed.')
 `,c)

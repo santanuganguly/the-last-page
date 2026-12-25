@@ -349,7 +349,7 @@ function show(m){
  for(let p of party)for(let n of ['SecondPack','Muffler'])p.getObjectByName(n)?.removeFromParent()
  $('film').classList.remove('rain')
 
- centerLook();resetTouchControls();mode=m;document.body.dataset.mode=m;keys={};weather=0;timer=0;onTimer=null;beatQuiet=false;visual=''
+ resetCinematicWeather();centerLook();resetTouchControls();mode=m;document.body.dataset.mode=m;keys={};weather=0;timer=0;onTimer=null;beatQuiet=false;visual=''
  if(wantThemeMusic())playThemeMusic();else stopThemeMusic()
  for(let [id,what] of Object.entries({poster:'menu',menu:'menu',tools:'menu',location:'menu',walk:'walk',dialog:'film',sceneLabel:'film'}))$(id).hidden=m!==what
  for(let id of ['world','vista','film','panel','use','notice'])$(id).hidden=true
@@ -465,13 +465,15 @@ function settings(){
  openBox('Settings','Dialogue plays automatically. Press Space to skip a line. Choose a reply when prompted. WASD or arrows to walk in first person. Shift runs. Move the mouse to look around. R centres the view. E interacts, F toggles light, N opens the notebook. Press H to drink water or Y to wave. On mobile, use the thumbstick, drag to look, and open the trail actions menu. Animal models from Sketchfab via Objaverse, adapted under CC BY 4.0 — Animated Dog, Shiba Inu by quander, Donkey 3D by Talha Riaz and Red Panda by Paleo Modelist.')
  btn('box','All sound <small>'+(save.sound?'On':'Off')+'</small>',()=>{mute();settings()})
  btn('box','Character voices <small>'+(save.voice?'On':'Off')+'</small>',()=>{save.voice=!save.voice;record();settings()})
- const current=renderQuality()
+ const current=renderQuality(),selected=selectedQuality(),device=currentDeviceQuality()
  const qualityHelp=document.createElement('p')
- qualityHelp.textContent='Graphics: '+['Low','Medium','High'][save.quality]+' selected'+(current!==save.quality?' · automatically reduced to '+['Low','Medium','High'][current]:'')+'. Choose a maximum quality; the game reduces detail if frame rate drops.'
+ qualityHelp.textContent='Graphics: '+(save.qualityMode==='auto'?'Auto ('+device.kind+') · ':'')+['Low','Medium','High'][selected]+(current!==selected?' · automatically reduced to '+['Low','Medium','High'][current]:'')+'. Auto selects device-appropriate assets and reduces detail if the frame rate drops.'
  $('box').append(qualityHelp)
+ const auto=btn('box','Auto <small>Adapt to this device'+(save.qualityMode==='auto'?' ✓':'')+'</small>',()=>{save.qualityMode='auto';record();applyQuality();settings()})
+ auto.setAttribute('aria-pressed',String(save.qualityMode==='auto'))
  for(const [q,label,description] of [[0,'Low','Sharp characters · simpler surroundings'],[1,'Medium','Balanced detail'],[2,'High','Best visuals · capable GPUs']]){
-  const option=btn('box',label+' <small>'+description+(save.quality===q?' ✓':'')+'</small>',()=>{save.quality=q;record();applyQuality();settings()})
-  option.setAttribute('aria-pressed',String(save.quality===q))
+  const option=btn('box',label+' <small>'+description+(save.qualityMode!=='auto'&&save.quality===q?' ✓':'')+'</small>',()=>{save.qualityMode='manual';save.quality=q;record();applyQuality();settings()})
+  option.setAttribute('aria-pressed',String(save.qualityMode!=='auto'&&save.quality===q))
  }
  btn('box','Back',mode==='menu'?closeBox:pause)
 }
@@ -752,7 +754,6 @@ function update(dt){
  let sprint=(keys.shift||(touchRun&&forward>.15))&&game.stamina>8,speed=(sprint?3.24:1.72)*(climb?.73:1)*(game.stamina<=4?.54:1)*(game.warm<25?.8:1)
  if(moving&&expedition.breakTime?.auto){finishBreak(expedition,expedition.breakTime);expedition.breakTime=null}
  if(onTimer||expedition.breakTime||expedition.build||expedition.storm?.locked)moving=false
- expedition.playerTrailIntent=moving?forward*(expedition.reverse?-1:1):0
  if(moving){
   if(onSteps(dist))speed*=.78
   let u=dt*speed/max(1,hypot(lr,forward)),target=limitTrailAdvance(dist,clamp(dist+u*forward*(expedition.reverse?-1:1),0,e.length),expedition.stops),sway=x-course(dist)+u*lr*(expedition.reverse?-1:1)
@@ -834,32 +835,7 @@ function update(dt){
    }
   })
  }
- // Soft golden-hour atmospheric sun bloom (NO hard-edged fake rays!) active only during live gameplay
- const vl=$('volumetricLight')
- if(vl){
-  const showVL=renderQuality()>0&&mode==='walk'&&!paused&&(!$('panel')||$('panel').hidden)&&(!$('overlay')||$('overlay').hidden)&&(!$('dialog')||$('dialog').hidden)
-  if(!showVL){
-   vl.style.display='none';vl.style.opacity='0'
-  }else if(typeof sunLight!=='undefined'&&sunLight){
-   const sv=(window._sunVec||(window._sunVec=new T.Vector3())).copy(sunLight.position).normalize().multiplyScalar(140).add(cam.position).project(cam)
-   if(sv.z<1){
-    const sx=Math.round((sv.x*.5+.5)*1000)/10,sy=Math.round((-sv.y*.5+.5)*1000)/10
-    const key=sx+','+sy
-    if(vl.dataset.sunKey!==key){
-     vl.dataset.sunKey=key
-     const dx=50-sx,dy=50-sy
-     const f1x=(50+dx*.45).toFixed(1),f1y=(50+dy*.45).toFixed(1)
-     const f2x=(50+dx*.82).toFixed(1),f2y=(50+dy*.82).toFixed(1)
-     vl.style.display='block'
-     vl.style.opacity=String(clamp(.72-Math.hypot(sv.x,sv.y)*.22,.08,.72))
-     vl.style.background=
-      `radial-gradient(circle at ${sx}% ${sy}%,rgba(255,244,210,.55) 0%,rgba(255,208,132,.24) 14%,rgba(255,180,98,.09) 34%,rgba(0,0,0,0) 62%),`+
-      `radial-gradient(circle at ${f1x}% ${f1y}%,rgba(255,242,200,.24) 0%,rgba(255,212,130,.06) 2%,rgba(0,0,0,0) 4.8%),`+
-      `radial-gradient(circle at ${f2x}% ${f2y}%,rgba(235,250,210,.16) 0%,rgba(0,0,0,0) 3.8%)`
-    }
-   }else{vl.style.display='none';vl.style.opacity='0'}
-  }
- }
+ updateCinematicWeather(expedition,dt)
  updateDetail()
  ren.render(scene,cam)
 }

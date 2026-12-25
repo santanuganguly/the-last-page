@@ -54,7 +54,7 @@ function groundTexture(name){
 function resize(){
  flakes.width=innerWidth;flakes.height=innerHeight
  if(ren){
-  const q=renderQuality(),mobile=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
+  const q=renderQuality(),mobile=currentDeviceQuality().kind==='mobile'
   ren.setPixelRatio(sharpPixelRatio(innerWidth,innerHeight,devicePixelRatio,mobile,software,q,resolutionScale))
   ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:66;cam.updateProjectionMatrix()
  }

@@ -199,49 +199,7 @@ function moveNPCSolid(x,z,tx,tz,r,exclude=null){
   collisionActors(exclude,true),c=>colliderInScene(c,scene,exclude))
 }
 
-// A small passing gap, only when approached from behind in the hiker's
-// direction of travel. Lock the chosen shoulder until the player is clear.
-const NPC_YIELD_SPEED=.90
-function planYield(state,actorX,actorD,playerX,playerD,centre,probe,dt,allowed=true,limit=NPC_LANE_LIMIT,direction=1,intent=direction){
- const rear=(actorD-playerD)*direction
- const offset=playerX-centre(playerD),base=centre(actorD),lane=base+offset
- if(!allowed||rear>3.1||rear< -1.12){state.yieldPlan=null;return null}
- if(state.yieldPlan){
-  // Keep the same small offset even if the player changes lanes briefly.
-  // If they turn away, release only once there is safe space to recover.
-  if(intent*direction<-.12&&rear>1.45){state.yieldPlan=null;return null}
-  return state.yieldPlan.side
- }
- if(rear<=.12||rear>2.25||intent*direction<=.12)return null
- const slope=(centre(actorD+.2)-centre(actorD-.2))/.4
- // Convert the two body radii plus just a few centimetres of comfort
- // into the trail's lateral axis. Curves can need a slightly wider gap.
- const clearance=Math.min(1.04,.90*Math.sqrt(1+slope*slope))
- if(Math.abs(actorX-lane)>=clearance)return null
- const candidates=[-1,1].map(sign=>{
-  const side=boundNPCOffset(offset+sign*clearance,limit),target=base+side
-  const step=Math.abs(target-actorX),reachable=probe(target)
-  return {side,step,gap:Math.abs(reachable-lane),blocked:Math.abs(reachable-target)>.07}
- }).filter(c=>c.step<=1.05&&c.gap>=clearance-.035&&!c.blocked).sort((a,b)=>a.step-b.step)
- // Do not slide across the entire track to force a pass. If space on
- // the nearby shoulder is blocked, normal collision lets the player steer.
- if(!candidates.length)return null
- state.yieldPlan={side:candidates[0].side}
- return state.yieldPlan.side
-}
-function npcYield(state,obj,d,side,dt,allow=true,direction=1){
- const actorX=state.physicsReady?obj.position.x:course(d)+side
- const z=-d
- return planYield(state,actorX,d,x,dist,course,
-  target=>moveNPCSolid(actorX,z,target,z,.43,obj).x,
-  dt,allow&&state.physicsReady&&!expedition?.storm?.locked&&!expedition?.build&&!expedition?.breakTime,
-  NPC_LANE_LIMIT,direction,expedition?.playerTrailIntent??0)
-}
-function passingHeading(normal,actual,yielding){
- if(!yielding)return normal
- const angle=Math.atan2(Math.sin(actual-normal),Math.cos(actual-normal))
- return normal+Math.max(-.38,Math.min(.38,angle))
-}
+// NPCs retain normal trail lanes and solid collision; no player-triggered sidestep.
 function approachValue(value,target,maxDelta){
  return value+Math.max(-maxDelta,Math.min(maxDelta,target-value))
 }

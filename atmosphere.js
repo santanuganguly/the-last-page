@@ -28,14 +28,15 @@ function updateTrailWind(){
  const active=save.sound&&!paused&&mode==='walk'&&!document.hidden&&expedition
  const identityKey=at+':'+eventNow?.task
  if(updateTrailWind.key!==identityKey){updateTrailWind.key=identityKey;updateTrailWind.profile=trailIdentity(at,eventNow?.task)}
- const level=active?updateTrailWind.profile.wind*(.8+.2*Math.sin(clock*.91))+
-   (expedition.storm?.power||0)*.08:0
+ const climate=active?expedition.airClimate:null
+ const level=active?updateTrailWind.profile.wind*(.75+.45*(climate?.wind??.35))+
+   (climate?.storm??expedition.storm?.power??0)*.07:0
  if(Math.abs((updateTrailWind.last??-1)-level)>.009){
   wind.setTargetAtTime(level,ac.currentTime,.45);updateTrailWind.last=level
  }
 }
 // Occasional short text exchanges between companions. Non-blocking and
-// cancelled immediately for required actions or for yielding to the player.
+// cancelled immediately for required actions or a nearby player.
 const trailChatLines=Object.freeze([
  ['Look at that ridge.','Worth the climb, isn’t it?'],
  ['Let’s take it easy here.','We’ve got plenty of trail ahead.'],
@@ -43,7 +44,7 @@ const trailChatLines=Object.freeze([
  ['Just listen for a moment.','It’s so quiet up here.']
 ])
 function chooseTrailPair(team,playerD){
- const ready=team.filter(h=>h?.physicsReady&&!h.action&&!h.yieldPlan&&Math.abs(h.d-playerD)>1.65&&Math.abs(h.d-playerD)<9)
+ const ready=team.filter(h=>h?.physicsReady&&!h.action&&Math.abs(h.d-playerD)>1.65&&Math.abs(h.d-playerD)<9)
  for(let i=0;i<ready.length;i++)for(let j=i+1;j<ready.length;j++){
   if(Math.abs(ready[i].d-ready[j].d)<4.2)return [ready[i],ready[j]]
  }
@@ -59,7 +60,7 @@ function updateTrailSocial(v,dt){
  if(v.storm?.locked||v.build||v.breakTime||onTimer||v.talk||v.now?.required){clear();return}
  if(state.chat){
   const ch=state.chat
-  if(ch.pair.some(h=>h.yieldPlan||h.action||Math.abs(h.d-dist)<1.55||Math.abs(h.d-dist)>11)){clear();state.next=10;return}
+  if(ch.pair.some(h=>h.action||Math.abs(h.d-dist)<1.55||Math.abs(h.d-dist)>11)){clear();state.next=10;return}
   ch.age+=dt
   if(ch.age>=4.2){clear();state.next=13;return}
   const actor=ch.pair[ch.age<2.05?0:1],line=ch.lines[ch.age<2.05?0:1]
@@ -74,7 +75,7 @@ function updateTrailSocial(v,dt){
  }
 }
 function scenicHeading(h,normal){
- if(!h.scenicPause||h.yieldPlan)return normal
+ if(!h.scenicPause)return normal
  const other=expedition?.social?.chat?.pair.find(o=>o!==h)
  if(other?.p&&Math.abs(other.d-h.d)<2.3)return Math.atan2(other.p.position.x-h.p.position.x,other.p.position.z-h.p.position.z)
  // Briefly face the open valley if the other walker is farther ahead.
