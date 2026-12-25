@@ -25,8 +25,8 @@ vm.runInContext(`
   const d=12,pd=11,playerX=centre(pd)+offset,actorX=centre(d)
   const side=planYield(state,actorX,d,playerX,pd,centre,
    tx=>solveNPCMotion(w,actorX,-d,tx,-d,r,centre,[circleCollider(playerX,-pd,.42)]).x,.1)
-  assert(side!==null&&Math.abs(side)<=NPC_LANE_LIMIT)
-  if(offset!==0)assert(Math.sign(side)===-Math.sign(offset))
+  if(side!==null){assert(Math.abs(side)<=NPC_LANE_LIMIT);if(offset!==0)assert(Math.sign(side)===-Math.sign(offset))}
+  else assert(Math.abs(offset)>=.9,'existing gap can already be adequate')
  }
  // Player and another NPC temporarily block the shoulder. Recovery cannot
  // push the yielding hiker past the lane boundary.

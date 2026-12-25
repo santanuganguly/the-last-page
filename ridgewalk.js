@@ -25,8 +25,8 @@ function independentWalk(e,id,i,dt){
   h.speed+=clamp(goal-h.speed,-3*dt,2.7*dt)
   h.d=min(end,cap,h.d+h.speed*dt)
   const width=(at===8||at===4)&&h.d<24?.85:1
-  h.side=approachValue(h.side,yielding?yieldSide:(lane+h.drift)*width,dt*(yielding?1.65:.75))
- }else h.side=approachValue(h.side,yielding?yieldSide:-.86,dt*(yielding?1.65:.75))
+  h.side=approachValue(h.side,yielding?yieldSide:(lane+h.drift)*width,dt*(yielding?NPC_YIELD_SPEED:.58))
+ }else h.side=approachValue(h.side,yielding?yieldSide:-.86,dt*(yielding?NPC_YIELD_SPEED:.58))
  const proposedX=course(h.d)+boundNPCOffset(h.side),proposedZ=-h.d
  const oldX=h.physicsReady?actor.position.x:proposedX,oldZ=h.physicsReady?actor.position.z:proposedZ
  const resolved=moveNPCSolid(oldX,oldZ,proposedX,proposedZ,.43,actor)
@@ -34,7 +34,8 @@ function independentWalk(e,id,i,dt){
  h.physicsReady=true
  if(Math.hypot(resolved.x-oldX,resolved.z-oldZ)<.01&&h.speed>.1)h.speed=Math.max(0,h.speed-dt*3)
  const d=h.d,dx=resolved.x-oldX,dz=-d-oldZ
- const angle=yielding&&hypot(dx,dz)>.01?Math.atan2(dx,dz):scenicHeading(h,pi-Math.atan2(course(d+1)-course(d),1))
+ const normal=scenicHeading(h,pi-Math.atan2(course(d+1)-course(d),1))
+ const angle=yielding&&hypot(dx,dz)>.01?passingHeading(normal,Math.atan2(dx,dz),true):normal
  actor.position.set(resolved.x,height(resolved.x,d),-d)
  actor.rotation.y=v.walkers[id]?.angle??angle
  if(yielding){h.next=max(h.next??0,1.2);actor.userData.setAction(null)}
@@ -645,10 +646,10 @@ function ridgeWeather(v,dt){
   const greet=abs(o.d-dist)<2.7&&!v.storm?.locked&&o.bye!==true
   if(abs(o.d-dist)>3.2)o.bye=false
   o.sideOffset??=side*1.06
-  const yieldSide=npcYield(o,p,o.d,o.sideOffset,dt)
+  const yieldSide=npcYield(o,p,o.d,o.sideOffset,dt,true,-1)
   const yielding=yieldSide!==null
   if(yielding&&o.action){finishBreak(v,o.action);o.action=null}
-  o.sideOffset=approachValue(o.sideOffset,yielding?yieldSide:side*1.06,dt*(yielding?1.65:.65))
+  o.sideOffset=approachValue(o.sideOffset,yielding?yieldSide:side*1.06,dt*(yielding?NPC_YIELD_SPEED:.58))
   if((o.rest-=dt)<-7)o.rest=2.4+Math.random()*3
   const walk=!o.action&&!greet&&!yielding&&!v.storm?.locked&&o.rest<0&&o.d>-.8
   o.walk+=(Number(walk)-o.walk)*min(1,dt*7)
@@ -667,7 +668,8 @@ function ridgeWeather(v,dt){
   const X=resolved.x
   p.position.set(X,height(X,o.d),-o.d)
   o.shadow.position.copy(p.position);o.shadow.position.y+=.023;o.shadow.rotation.x=-pi/2
-  const direction=yielding&&moved>.005?Math.atan2(X-oldX,-o.d-oldZ):greet?Math.atan2(x-X,o.d-dist):Math.atan2(course(o.d-1)-course(o.d),1)
+  const normal=Math.atan2(course(o.d-1)-course(o.d),1)
+  const direction=yielding?(moved>.005?passingHeading(normal,Math.atan2(X-oldX,-o.d-oldZ),true):normal):greet?Math.atan2(x-X,o.d-dist):normal
   p.rotation.y+=Math.atan2(sin(direction-p.rotation.y),cos(direction-p.rotation.y))*min(1,dt*5)
   if(skip||!p.visible&&!o.action)continue
   o.animationTime=0

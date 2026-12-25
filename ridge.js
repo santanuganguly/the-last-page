@@ -158,9 +158,7 @@ function lodges(){
   M3D.placeModel(scene,'models/env/house_wood_ob.glb',{
    groundFoundation:true,name:'ManebhanjanLodge',x:6.2,y:height(6.2,12.8),z:-12.8,height:6.4,rotY:-.48,sink:.45
   })
-  M3D.placeModel(scene,'models/props/bench.glb',{
-   name:'LodgeBench',x:3.3,y:height(3.3,10.2),z:-10.2,height:.82,rotY:-.48,prop:true
-  })
+  // Removed the unoccupied bench beside the lodge.
   M3D.placeModel(scene,'models/props/barrel.glb',{x:4.4,y:height(4.4,9.2),z:-9.2,height:.88,prop:true})
   M3D.placeModel(scene,'models/props/crate.glb',{x:5.1,y:height(5.1,9.0),z:-9.0,height:.55,rotY:.3,prop:true})
   M3D.placeModel(scene,'models/props/lantern.glb',{x:5.1,y:height(5.1,9.0)+.55,z:-9.0,height:.32,rotY:1.1,prop:true,emissive:0xffa838,emissiveIntensity:.55})

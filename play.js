@@ -752,6 +752,7 @@ function update(dt){
  let sprint=(keys.shift||(touchRun&&forward>.15))&&game.stamina>8,speed=(sprint?3.24:1.72)*(climb?.73:1)*(game.stamina<=4?.54:1)*(game.warm<25?.8:1)
  if(moving&&expedition.breakTime?.auto){finishBreak(expedition,expedition.breakTime);expedition.breakTime=null}
  if(onTimer||expedition.breakTime||expedition.build||expedition.storm?.locked)moving=false
+ expedition.playerTrailIntent=moving?forward*(expedition.reverse?-1:1):0
  if(moving){
   if(onSteps(dist))speed*=.78
   let u=dt*speed/max(1,hypot(lr,forward)),target=limitTrailAdvance(dist,clamp(dist+u*forward*(expedition.reverse?-1:1),0,e.length),expedition.stops),sway=x-course(dist)+u*lr*(expedition.reverse?-1:1)
